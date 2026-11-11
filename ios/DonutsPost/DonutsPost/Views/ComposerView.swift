@@ -13,13 +13,17 @@ struct ComposerView: View {
     var body: some View {
         NavigationStack {
             Form {
+                // Content first, then the formats it can go out as.
+                mediaSection
+
                 Section {
-                    Picker("Тип", selection: $draft.kind) {
-                        ForEach(PostKind.allCases) { k in Text(k.title).tag(k) }
-                    }
-                    .pickerStyle(.segmented)
+                    FormatPicker(selection: $draft.kind, allowed: Set(PostKind.allCases.filter(draft.allows)))
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
+                } header: {
+                    Text("Формат")
+                } footer: {
+                    if let formatHint { Text(formatHint) }
                 }
 
                 Section {
@@ -30,8 +34,6 @@ struct ComposerView: View {
                     if draft.kind == .story { Text("Сторіс — лише Instagram.") }
                     if draft.kind == .text { Text("Пост без фото — лише Threads.") }
                 }
-
-                if draft.kind.maxMedia > 0 { mediaSection }
 
                 if draft.kind.hasCaption { textSection }
 
@@ -73,10 +75,10 @@ struct ComposerView: View {
             .safeAreaInset(edge: .bottom) { sendBar }
             .disabled(model.sending != nil)
             .onChange(of: draft.kind) { old, k in
-                draft.platforms = draft.platforms.intersection(k.platforms).union(k.platforms.count == 1 ? Set(k.platforms) : [])
-                // Story photos are not cropped, feed photos are — they have to be picked again.
-                if (old == .story) != (k == .story) { draft.media = [] }
-                if draft.media.count > k.maxMedia { draft.media = Array(draft.media.prefix(k.maxMedia)) }
+                // The platform choice is kept; a single-platform format (story, text) switches its platform on.
+                if k.platforms.count == 1 { draft.platforms.formUnion(k.platforms) }
+                // Story photos are not cropped, feed photos are — re-crop them from the originals.
+                if (old == .story) != (k == .story) { reprocess(story: k == .story) }
             }
             .onChange(of: picks) { _, items in load(items) }
             .onAppear {
@@ -116,6 +118,7 @@ struct ComposerView: View {
                             MediaTile(media: m, index: draft.media.count > 1 ? i + 1 : nil,
                                       aspect: draft.kind == .story ? 9.0 / 16 : 4.0 / 5) {
                                 draft.media.removeAll { $0.id == m.id }
+                                draft.fitKindToMedia()
                             }
                         }
                     }
@@ -124,7 +127,7 @@ struct ComposerView: View {
                 .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
             }
             if draft.mediaRoom > 0 {
-            // Photos and videos are always shown; the post type then follows what was picked.
+            // Photos and videos are always shown; the formats then follow what was picked.
             PhotosPicker(selection: $picks, maxSelectionCount: draft.mediaRoom, selectionBehavior: .ordered, matching: .any(of: [.images, .videos])) {
                 HStack {
                     Label(draft.media.isEmpty ? "Обрати з галереї" : "Додати ще", systemImage: "photo.on.rectangle.angled")
@@ -134,11 +137,20 @@ struct ComposerView: View {
             .disabled(loadingMedia)
             }
         } header: {
-            Text(draft.kind == .carousel ? "Фото і відео (\(draft.media.count)/10)" : "Медіа")
+            Text(draft.media.isEmpty ? "Медіа" : "Фото і відео (\(draft.media.count)/\(PostKind.carousel.maxMedia))")
         } footer: {
-            if draft.kind == .image || draft.kind == .carousel {
+            if draft.kind != .story, draft.media.contains(where: { $0.kind == .image }) {
                 Text("Фото ширші за 1.91:1 чи вужчі за 4:5 обрізаються по центру — так вимагає Instagram.")
             }
+        }
+    }
+
+    /// Why some formats are locked.
+    private var formatHint: String? {
+        switch draft.media.count {
+        case 0: "Спершу оберіть фото чи відео. Без медіа — лише текстовий пост у Threads."
+        case 1: nil
+        default: "Кілька файлів — це карусель."
         }
     }
 
@@ -227,6 +239,27 @@ struct ComposerView: View {
         }
     }
 
+    /// Re-crops the picked photos for a story or for the feed, keeping their order.
+    private func reprocess(story: Bool) {
+        let items = draft.media
+        guard items.contains(where: { $0.kind == .image }) else { return }
+        loadingMedia = true
+        Task {
+            var out: [MediaFile] = []
+            for m in items {
+                do {
+                    out.append(try await MediaProcessor.reprocess(m, story: story))
+                } catch {
+                    self.error = error.localizedDescription
+                    out.append(m)
+                }
+            }
+            // Skip if the media changed meanwhile.
+            if draft.media.map(\.id) == items.map(\.id) { draft.media = out }
+            loadingMedia = false
+        }
+    }
+
     private func send() {
         error = nil
         Task {
@@ -273,6 +306,42 @@ struct MediaTile: View {
                 .padding(5)
                 }
             }
+    }
+}
+
+/// The format switch. SwiftUI's segmented picker can't lock single segments, UIKit's can:
+/// formats the content doesn't allow are greyed out, and nothing is highlighted until one applies.
+struct FormatPicker: UIViewRepresentable {
+    @Binding var selection: PostKind
+    let allowed: Set<PostKind>
+
+    func makeUIView(context: Context) -> UISegmentedControl {
+        let control = UISegmentedControl(items: PostKind.allCases.map(\.title))
+        control.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .valueChanged)
+        control.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        return control
+    }
+
+    func updateUIView(_ control: UISegmentedControl, context: Context) {
+        context.coordinator.parent = self
+        for (i, kind) in PostKind.allCases.enumerated() {
+            control.setEnabled(allowed.contains(kind), forSegmentAt: i)
+        }
+        control.selectedSegmentIndex = allowed.contains(selection)
+            ? PostKind.allCases.firstIndex(of: selection) ?? UISegmentedControl.noSegment
+            : UISegmentedControl.noSegment
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    final class Coordinator: NSObject {
+        var parent: FormatPicker
+        init(_ parent: FormatPicker) { self.parent = parent }
+
+        @objc func changed(_ control: UISegmentedControl) {
+            guard PostKind.allCases.indices.contains(control.selectedSegmentIndex) else { return }
+            parent.selection = PostKind.allCases[control.selectedSegmentIndex]
+        }
     }
 }
 

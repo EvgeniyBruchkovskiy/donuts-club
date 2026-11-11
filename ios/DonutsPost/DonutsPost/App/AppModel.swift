@@ -25,22 +25,29 @@ struct Draft {
 
     var threadsBody: String { separateThreads ? threadsText : caption }
 
-    /// How many more files the gallery may add. Feed posts can grow into a carousel, so they take up to 10.
-    var mediaRoom: Int {
-        switch kind {
-        case .text: 0
-        case .story: max(0, PostKind.story.maxMedia - media.count)
-        default: max(0, PostKind.carousel.maxMedia - media.count)
+    /// How many more files the gallery may add: content comes first, so up to a full carousel.
+    var mediaRoom: Int { max(0, PostKind.carousel.maxMedia - media.count) }
+
+    /// Formats the picked content can go out as; the others are locked in the composer.
+    /// No media: text only. One photo: «Фото», carousel, story. One video: Reels, carousel, story.
+    /// Several files: carousel only. A one-file carousel is allowed while it is being filled.
+    func allows(_ k: PostKind) -> Bool {
+        switch k {
+        case .text: media.isEmpty
+        case .carousel: !media.isEmpty
+        case .story: media.count == 1
+        case .image: media.count == 1 && media[0].kind == .image
+        case .video: media.count == 1 && media[0].kind == .video
         }
     }
 
-    /// Feed posts follow what was picked: one photo is «Фото», one video is Reels, several are a carousel.
-    /// A carousel chosen by hand stays one while it is being filled.
+    /// Keeps the chosen format while the content allows it, otherwise picks the natural one:
+    /// a photo post, Reels, or a carousel for several files.
     mutating func fitKindToMedia() {
-        guard kind != .story, kind != .text else { return }
+        if allows(kind) { return }
         if media.count > 1 {
             kind = .carousel
-        } else if let m = media.first, kind != .carousel {
+        } else if let m = media.first {
             kind = m.kind == .video ? .video : .image
         }
     }
@@ -49,7 +56,7 @@ struct Draft {
     var problem: String? {
         if chosenPlatforms.isEmpty { return "Оберіть, куди публікувати." }
         if media.count < kind.minMedia {
-            return kind == .carousel ? "Додайте щонайменше 2 фото чи відео." : "Додайте фото чи відео."
+            return kind == .carousel && !media.isEmpty ? "Додайте до каруселі ще щонайменше один файл." : "Оберіть фото чи відео."
         }
         if media.count > kind.maxMedia { return "Забагато файлів для цього типу." }
         if kind == .image, media.first?.kind != .image { return "Для відео оберіть тип Reels." }

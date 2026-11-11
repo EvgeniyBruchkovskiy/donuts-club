@@ -15,6 +15,9 @@ struct MediaFile: Identifiable, Equatable {
     let preview: UIImage
     /// Seconds, for videos.
     let duration: Double?
+    /// The photo as it came from the gallery, kept to re-crop it when the format changes
+    /// (feed photos are cropped to 4:5…1.91:1, story photos are not).
+    var original: URL? = nil
 
     var contentType: String { kind == .video ? "video/mp4" : "image/jpeg" }
     var size: Int64 { (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0 ?? 0) } ?? 0 }
@@ -57,7 +60,21 @@ enum MediaProcessor {
             return try await video(from: movie.url)
         }
         guard let data = try await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else { throw failed }
-        return try photo(image, story: kind == .story)
+        let original = tempURL(ext: "orig")
+        try data.write(to: original)
+        var out = try photo(image, story: kind == .story)
+        out.original = original
+        return out
+    }
+
+    /// The same photo prepared for a story or for the feed. Videos come back as they are.
+    static func reprocess(_ media: MediaFile, story: Bool) async throws -> MediaFile {
+        guard media.kind == .image, let original = media.original else { return media }
+        guard let image = UIImage(data: try Data(contentsOf: original)) else { throw failed }
+        var out = try photo(image, story: story)
+        out.original = original
+        try? FileManager.default.removeItem(at: media.file)
+        return out
     }
 
     private static let failed = APIError(message: "Не вдалося відкрити файл з галереї.", status: nil)
