@@ -25,6 +25,26 @@ struct Draft {
 
     var threadsBody: String { separateThreads ? threadsText : caption }
 
+    /// How many more files the gallery may add. Feed posts can grow into a carousel, so they take up to 10.
+    var mediaRoom: Int {
+        switch kind {
+        case .text: 0
+        case .story: max(0, PostKind.story.maxMedia - media.count)
+        default: max(0, PostKind.carousel.maxMedia - media.count)
+        }
+    }
+
+    /// Feed posts follow what was picked: one photo is «Фото», one video is Reels, several are a carousel.
+    /// A carousel chosen by hand stays one while it is being filled.
+    mutating func fitKindToMedia() {
+        guard kind != .story, kind != .text else { return }
+        if media.count > 1 {
+            kind = .carousel
+        } else if let m = media.first, kind != .carousel {
+            kind = m.kind == .video ? .video : .image
+        }
+    }
+
     /// The first problem that blocks sending, in the words the composer shows.
     var problem: String? {
         if chosenPlatforms.isEmpty { return "Оберіть, куди публікувати." }

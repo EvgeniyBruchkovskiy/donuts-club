@@ -123,8 +123,9 @@ struct ComposerView: View {
                 }
                 .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
             }
-            if draft.media.count < draft.kind.maxMedia {
-            PhotosPicker(selection: $picks, maxSelectionCount: max(1, draft.kind.maxMedia - draft.media.count), selectionBehavior: .ordered, matching: filter) {
+            if draft.mediaRoom > 0 {
+            // Photos and videos are always shown; the post type then follows what was picked.
+            PhotosPicker(selection: $picks, maxSelectionCount: draft.mediaRoom, selectionBehavior: .ordered, matching: .any(of: [.images, .videos])) {
                 HStack {
                     Label(draft.media.isEmpty ? "Обрати з галереї" : "Додати ще", systemImage: "photo.on.rectangle.angled")
                     if loadingMedia { Spacer(); ProgressView() }
@@ -138,14 +139,6 @@ struct ComposerView: View {
             if draft.kind == .image || draft.kind == .carousel {
                 Text("Фото ширші за 1.91:1 чи вужчі за 4:5 обрізаються по центру — так вимагає Instagram.")
             }
-        }
-    }
-
-    private var filter: PHPickerFilter {
-        switch draft.kind {
-        case .image: .images
-        case .video: .videos
-        default: .any(of: [.images, .videos])
         }
     }
 
@@ -221,9 +214,10 @@ struct ComposerView: View {
         error = nil
         let kind = draft.kind
         Task {
-            for item in items where draft.media.count < kind.maxMedia {
+            for item in items where draft.mediaRoom > 0 {
                 do {
                     draft.media.append(try await MediaProcessor.load(item, for: kind))
+                    draft.fitKindToMedia()
                 } catch {
                     self.error = error.localizedDescription
                 }
