@@ -1,6 +1,7 @@
 import "./styles/main.css";
 import "./styles/images.css";
 import "./styles/nav-login.css";
+import { initAnalytics } from "./lib/analytics";
 import { initReveal } from "./lib/reveal";
 import { injectMenuJsonLd } from "./lib/seo";
 import { renderAutumn } from "./sections/autumn";
@@ -22,3 +23,4 @@ initReveal();
 initBurger();
 initParallax();
 injectMenuJsonLd();
+initAnalytics();

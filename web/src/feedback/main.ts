@@ -3,10 +3,13 @@ import "../styles/account.css";
 import "../styles/feedback.css";
 import { httpsCallable } from "firebase/functions";
 import { errorMessage } from "../account/errors";
+import { initAnalytics } from "../lib/analytics";
 import { formatNational, isComplete, isMobile, nationalDigits, toE164 } from "../account/phoneMask";
 import { functions } from "../lib/firebaseApp";
 import { initStars } from "./stars";
 import { thanksCopy } from "./copy";
+
+initAnalytics();
 
 type State = "survey" | "contacts" | "thanks";
 type Payload = { clean: number; staff: number; comment: string; wish?: string; name?: string; phone?: string };

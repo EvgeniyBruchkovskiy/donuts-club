@@ -12,3 +12,6 @@ export const firebaseConfig = {
 export const recaptchaSiteKey = "6LeysdUtAAAAAN4cG9wmpJ8KpgVoaiCSrk-LHoE0";
 
 export const functionsRegion = "europe-central2";
+
+/** Google Analytics 4 measurement id ("G-XXXXXXXXXX"). Empty = analytics off. */
+export const gaMeasurementId = "G-WQ3QJ42JRF";

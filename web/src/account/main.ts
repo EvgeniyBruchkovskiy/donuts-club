@@ -2,11 +2,14 @@ import "../styles/main.css";
 import "../styles/account.css";
 import { onAuthStateChanged, RecaptchaVerifier, signInWithPhoneNumber, signOut, type ConfirmationResult } from "firebase/auth";
 import QRCode from "qrcode";
+import { initAnalytics } from "../lib/analytics";
 import { errorMessage } from "./errors";
 import { api, auth } from "./firebase";
 import { firstName, prettyPhone, purchaseDate, qtyLabel, uah } from "./format";
 import { formatMasked, formatNational, isComplete, isMobile, nationalDigits, toE164 } from "./phoneMask";
 import type { Loyalty } from "./types";
+
+initAnalytics();
 
 const RESEND_SECONDS = 60;
 /** Mirrors Poster → Програми лояльності: the group switch threshold and the top bonus percent. */
