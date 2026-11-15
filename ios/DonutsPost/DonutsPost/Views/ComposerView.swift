@@ -8,6 +8,8 @@ struct ComposerView: View {
     @State private var draft = Draft()
     @State private var picks: [PhotosPickerItem] = []
     @State private var loadingMedia = false
+    @State private var coverPick: PhotosPickerItem?
+    @State private var loadingCover = false
     @State private var error: String?
 
     var body: some View {
@@ -25,6 +27,8 @@ struct ComposerView: View {
                 } footer: {
                     if let formatHint { Text(formatHint) }
                 }
+
+                if draft.usesCover, let video = draft.media.first { coverSection(video) }
 
                 Section {
                     ForEach(Platform.allCases) { p in platformToggle(p) }
@@ -81,6 +85,9 @@ struct ComposerView: View {
                 if (old == .story) != (k == .story) { reprocess(story: k == .story) }
             }
             .onChange(of: picks) { _, items in load(items) }
+            .onChange(of: draft.media.first?.id) { draft.resetCoverFrame() }
+            .onChange(of: coverPick) { _, item in loadCover(item) }
+            .task(id: frameKey) { await showFrame() }
             .onAppear {
                 // Only connected platforms start switched on.
                 let connected = Set(Platform.allCases.filter { model.accounts[$0] != nil })
@@ -145,6 +152,65 @@ struct ComposerView: View {
         }
     }
 
+    private func coverSection(_ video: MediaFile) -> some View {
+        Section {
+            Picker("Обкладинка", selection: $draft.coverMode) {
+                ForEach(CoverMode.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets())
+
+            switch draft.coverMode {
+            case .auto:
+                EmptyView()
+            case .frame:
+                HStack(spacing: 14) {
+                    CoverThumb(image: draft.coverFrame ?? video.preview)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Slider(value: $draft.coverTime, in: 0...max(0.1, (video.duration ?? 0) - 0.05))
+                        Text(clock(draft.coverTime)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                }
+            case .photo:
+                HStack(spacing: 14) {
+                    if let p = draft.coverPhoto { CoverThumb(image: p.preview) }
+                    PhotosPicker(selection: $coverPick, matching: .images) {
+                        HStack {
+                            Label(draft.coverPhoto == nil ? "Обрати фото" : "Інше фото", systemImage: "photo")
+                            if loadingCover { Spacer(); ProgressView() }
+                        }
+                    }
+                    .disabled(loadingCover)
+                }
+            }
+        } header: {
+            Text("Обкладинка Reels")
+        } footer: {
+            Text(coverHint)
+        }
+    }
+
+    private var coverHint: String {
+        var hint = switch draft.coverMode {
+        case .auto: "Instagram візьме перший кадр відео."
+        case .frame: "Посуньте повзунок до потрібного кадру."
+        case .photo: "Найкраще — вертикальне фото 9:16, Instagram покаже його повністю."
+        }
+        if draft.chosenPlatforms.contains(.threads) { hint += " У Threads обкладинку обрати не можна — там буде перший кадр." }
+        return hint
+    }
+
+    private func clock(_ t: Double) -> String {
+        String(format: "%d:%04.1f", Int(t) / 60, t.truncatingRemainder(dividingBy: 60))
+    }
+
+    /// Changes while the slider moves; the frame is fetched once it rests for a moment.
+    private var frameKey: String? {
+        guard draft.usesCover, draft.coverMode == .frame, let v = draft.media.first else { return nil }
+        return "\(v.id)-\(draft.coverTime)"
+    }
+
     /// Why some formats are locked.
     private var formatHint: String? {
         switch draft.media.count {
@@ -192,7 +258,7 @@ struct ComposerView: View {
             }
             .buttonStyle(.borderedProminent)
             .buttonBorderShape(.capsule)
-            .disabled(draft.problem != nil || model.sending != nil || loadingMedia)
+            .disabled(draft.problem != nil || model.sending != nil || loadingMedia || loadingCover)
         }
         .padding(.horizontal, 16)
         .padding(.top, 10)
@@ -239,6 +305,29 @@ struct ComposerView: View {
         }
     }
 
+    private func loadCover(_ item: PhotosPickerItem?) {
+        guard let item else { return }
+        loadingCover = true
+        error = nil
+        Task {
+            do {
+                // Not cropped to the feed range: covers are vertical.
+                draft.coverPhoto = try await MediaProcessor.load(item, for: .story)
+            } catch {
+                self.error = error.localizedDescription
+            }
+            coverPick = nil
+            loadingCover = false
+        }
+    }
+
+    private func showFrame() async {
+        guard frameKey != nil, let v = draft.media.first else { return }
+        try? await Task.sleep(for: .milliseconds(60))
+        guard !Task.isCancelled, let image = try? await MediaProcessor.frame(of: v.file, at: draft.coverTime), !Task.isCancelled else { return }
+        draft.coverFrame = image
+    }
+
     /// Re-crops the picked photos for a story or for the feed, keeping their order.
     private func reprocess(story: Bool) {
         let items = draft.media
@@ -270,6 +359,19 @@ struct ComposerView: View {
                 self.error = error.localizedDescription
             }
         }
+    }
+}
+
+/// A vertical preview of the Reels cover.
+struct CoverThumb: View {
+    let image: UIImage
+
+    var body: some View {
+        Image(uiImage: image)
+            .resizable()
+            .scaledToFill()
+            .frame(width: 72, height: 128)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
 

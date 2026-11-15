@@ -1,5 +1,5 @@
-import type { AccountApi, PublishApi } from "./meta.js";
-import { PLATFORMS, SMSG, type Accounts, type Platform, type PlatformResult, type SocialAccount, type SocialDevice, type SocialPost, type TeamMember } from "./model.js";
+import type { AccountApi, PublishApi, ReelsCover } from "./meta.js";
+import { filesOf, PLATFORMS, SMSG, type Accounts, type Platform, type PlatformResult, type SocialAccount, type SocialDevice, type SocialPost, type TeamMember } from "./model.js";
 import { pushFor, type PushMessage } from "./push.js";
 
 export interface SocialStore {
@@ -124,9 +124,9 @@ async function processPost(id: string, claimed: SocialPost, deps: SocialDeps): P
   const allOk = post.platforms.every((p) => post.results[p]?.state === "published");
   let out: SocialPost = { ...post, leaseUntil: undefined, status: allOk ? "published" : "failed", updatedAt: now };
   if (post.platforms.some((p) => post.results[p]?.state === "published")) out.publishedAt = post.publishedAt ?? now;
-  if (allOk && !post.mediaDeleted && post.media.length) {
+  if (allOk && !post.mediaDeleted && filesOf(post).length) {
     try {
-      await deps.media.remove(post.media.map((m) => m.path));
+      await deps.media.remove(filesOf(post));
       out = { ...out, mediaDeleted: true };
     } catch (e) {
       deps.log("warn", "social: media cleanup failed", { id, error: errText(e) });
@@ -156,7 +156,12 @@ async function step(
   if (!r.containerId) {
     if (post.kind !== "carousel") {
       const item = post.media.length ? await withUrl(0) : undefined;
-      return { result: { state: "processing", startedAt, containerId: await api.single(post.kind, item, text) } };
+      const cover: ReelsCover | undefined =
+        post.kind !== "video" ? undefined
+        : post.coverPath ? { url: await deps.media.readUrl(post.coverPath, TIMING.urlTtlMs) }
+        : post.coverOffsetMs !== undefined ? { offsetMs: post.coverOffsetMs }
+        : undefined;
+      return { result: { state: "processing", startedAt, containerId: await api.single(post.kind, item, text, cover) } };
     }
     if (!r.children) {
       const children: string[] = [];

@@ -38,6 +38,9 @@ export interface SocialPost {
   media: MediaItem[];
   /** Small JPEG preview for the app's lists, base64 (kept after the media are deleted). */
   thumb?: string;
+  /** Reels cover: an uploaded JPEG (social/{draftId}/{n}.jpg) or a frame of the video, in ms. */
+  coverPath?: string;
+  coverOffsetMs?: number;
   scheduledAt: Date;
   status: PostStatus;
   /** While publishing: until when this tick owns the post. */
@@ -102,6 +105,8 @@ export const LIMITS = {
   pastSlackMs: 10 * 60_000,
   /** Base64 of a ~300 px JPEG preview. */
   thumbChars: 120_000,
+  /** Reels are at most 15 minutes long. */
+  coverOffsetMs: 15 * 60_000,
 };
 
 export const SMSG = {
@@ -123,6 +128,7 @@ export const SMSG = {
   badToken: "Meta не прийняла токен. Згенеруйте новий і вставте ще раз.",
   needAccountId: "Для цього токена вкажіть ID акаунта Instagram (число під назвою акаунта в Meta for Developers).",
   badUpload: "Можна завантажити до 10 файлів: фото JPEG або відео MP4.",
+  badCover: "Обкладинка буває лише в Reels — оберіть її ще раз.",
   adminOnly: "Це може лише власник.",
   viewerOnly: "У вас доступ лише на перегляд.",
   badMemberName: "Вкажіть ім'я (до 40 символів), яке ще не зайняте.",
@@ -140,6 +146,8 @@ export interface PostInput {
   threadsText?: string;
   media: MediaItem[];
   thumb?: string;
+  coverPath?: string;
+  coverOffsetMs?: number;
   scheduledAt: Date;
 }
 
@@ -218,10 +226,29 @@ export function validatePost(raw: unknown, draftId: string, now: Date): PostInpu
     thumb = r.thumb;
   }
 
+  const cover = parseCover(r, kind, prefix, pathRe, media);
+
   const caption = kind === "story" ? "" : cleanText(r.caption);
   const threadsRaw = cleanText(r.threadsText);
   const threadsText = platforms.includes("threads") && threadsRaw ? threadsRaw : undefined;
   checkTexts(kind, platforms, caption, threadsText);
 
-  return { kind, platforms, caption, ...(threadsText ? { threadsText } : {}), media, ...(thumb ? { thumb } : {}), scheduledAt: parseTime(r.scheduledAt, now) };
+  return { kind, platforms, caption, ...(threadsText ? { threadsText } : {}), media, ...(thumb ? { thumb } : {}), ...cover, scheduledAt: parseTime(r.scheduledAt, now) };
 }
+
+/** A Reels cover is either an uploaded photo from the same draft or a moment of the video — not both. */
+function parseCover(r: Record<string, unknown>, kind: PostKind, prefix: string, pathRe: RegExp, media: MediaItem[]): { coverPath?: string } | { coverOffsetMs?: number } {
+  const path = r.coverPath ?? undefined;
+  const offset = r.coverOffsetMs ?? undefined;
+  if (path === undefined && offset === undefined) return {};
+  if (kind !== "video" || (path !== undefined && offset !== undefined)) throw bad(SMSG.badCover);
+  if (path !== undefined) {
+    if (typeof path !== "string" || !path.startsWith(prefix) || !pathRe.test(path) || !path.endsWith(".jpg") || media.some((m) => m.path === path)) throw bad(SMSG.badCover);
+    return { coverPath: path };
+  }
+  if (typeof offset !== "number" || !Number.isInteger(offset) || offset < 0 || offset > LIMITS.coverOffsetMs) throw bad(SMSG.badCover);
+  return { coverOffsetMs: offset };
+}
+
+/** Every bucket file a post owns: its media and an uploaded cover. */
+export const filesOf = (p: Pick<SocialPost, "media" | "coverPath">): string[] => [...p.media.map((m) => m.path), ...(p.coverPath ? [p.coverPath] : [])];

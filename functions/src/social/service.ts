@@ -2,7 +2,7 @@ import { createHmac, randomBytes, randomInt } from "node:crypto";
 import { MSG, UserError } from "../errors.js";
 import { pinGate, samePin, type FeedbackDeps } from "../feedback.js";
 import { MetaError } from "./meta.js";
-import { checkTexts, parsePlatforms, parseTime, PLATFORMS, SMSG, validatePost, type Accounts, type Platform, type PlatformResult, type Role, type SocialPost, type TeamMember } from "./model.js";
+import { checkTexts, filesOf, parsePlatforms, parseTime, PLATFORMS, SMSG, validatePost, type Accounts, type Platform, type PlatformResult, type Role, type SocialPost, type TeamMember } from "./model.js";
 import type { SocialDeps } from "./publisher.js";
 
 export type SocialActionDeps = SocialDeps & Pick<FeedbackDeps, "store">;
@@ -166,6 +166,7 @@ export async function socialAction(raw: unknown, ip: string, pin: string, deps: 
       const accounts = await deps.social.getAccounts();
       for (const p of input.platforms) if (!accounts[p]) throw new UserError("failed-precondition", SMSG.notConnected(p));
       for (const m of input.media) if (!(await deps.media.exists(m.path))) throw bad(SMSG.badMedia);
+      if (input.coverPath && !(await deps.media.exists(input.coverPath))) throw bad(SMSG.badCover);
       const post: SocialPost = { ...input, status: "scheduled", results: {}, createdAt: now, updatedAt: now, createdBy: me.name };
       const id = await deps.social.addPost(post);
       deps.log("info", "social: scheduled", { id, by: me.name, kind: input.kind, platforms: input.platforms, at: input.scheduledAt.toISOString() });
@@ -224,7 +225,7 @@ export async function socialAction(raw: unknown, ip: string, pin: string, deps: 
       await deps.social.mutatePost(id, (cur) => {
         if (!cur) throw new UserError("not-found", SMSG.noPost);
         if (cur.status === "publishing") throw new UserError("failed-precondition", SMSG.busy);
-        media = cur.mediaDeleted ? [] : cur.media.map((m) => m.path);
+        media = cur.mediaDeleted ? [] : filesOf(cur);
         return "delete";
       });
       deps.log("info", "social: removed", { id, by: me.name });

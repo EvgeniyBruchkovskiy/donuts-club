@@ -1,5 +1,19 @@
 import Foundation
 import Observation
+import UIKit
+
+/// Where a Reels cover comes from. Threads has no cover option, so it only goes to Instagram.
+enum CoverMode: String, CaseIterable, Identifiable {
+    case auto, frame, photo
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .auto: "Перший кадр"
+        case .frame: "Кадр з відео"
+        case .photo: "Своє фото"
+        }
+    }
+}
 
 /// What a new post is made of before it is sent.
 struct Draft {
@@ -10,6 +24,11 @@ struct Draft {
     var threadsText = ""
     var media: [MediaFile] = []
     var scheduledAt = Draft.defaultTime()
+    /// Reels cover: a moment of the video (seconds, with its preview) or a photo from the gallery.
+    var coverMode = CoverMode.auto
+    var coverTime: Double = 0
+    var coverFrame: UIImage?
+    var coverPhoto: MediaFile?
 
     static let captionLimit = 2200
     static let threadsLimit = 500
@@ -24,6 +43,17 @@ struct Draft {
     var chosenPlatforms: [Platform] { Platform.allCases.filter { platforms.contains($0) && kind.platforms.contains($0) } }
 
     var threadsBody: String { separateThreads ? threadsText : caption }
+
+    /// The cover that goes out with the post: only Reels have one.
+    var usesCover: Bool { kind == .video && media.first?.kind == .video }
+    var sentCoverPhoto: MediaFile? { usesCover && coverMode == .photo ? coverPhoto : nil }
+    var sentCoverMs: Int? { usesCover && coverMode == .frame ? Int((coverTime * 1000).rounded()) : nil }
+
+    /// A new video starts from its first frame again.
+    mutating func resetCoverFrame() {
+        coverTime = 0
+        coverFrame = nil
+    }
 
     /// How many more files the gallery may add: content comes first, so up to a full carousel.
     var mediaRoom: Int { max(0, PostKind.carousel.maxMedia - media.count) }
@@ -61,6 +91,7 @@ struct Draft {
         if media.count > kind.maxMedia { return "Забагато файлів для цього типу." }
         if kind == .image, media.first?.kind != .image { return "Для відео оберіть тип Reels." }
         if kind == .video, media.first?.kind != .video { return "Для фото оберіть тип «Фото»." }
+        if usesCover, coverMode == .photo, coverPhoto == nil { return "Оберіть фото для обкладинки." }
         if caption.count > Draft.captionLimit { return "Текст для Instagram задовгий." }
         if chosenPlatforms.contains(.threads) {
             if threadsBody.count > Draft.threadsLimit { return "Текст для Threads задовгий — до 500 символів." }
@@ -171,21 +202,27 @@ final class AppModel {
         var draftId = String(repeating: "0", count: 16)
         var media: [[String: String]] = []
 
-        if !draft.media.isEmpty {
+        var coverPath: String?
+        // An own Reels cover is uploaded after the video, as one more photo of the same draft.
+        let cover = draft.sentCoverPhoto
+        let files = draft.media + (cover.map { [$0] } ?? [])
+
+        if !files.isEmpty {
             sending = SendProgress(step: "Готуємо завантаження…", fraction: 0)
-            let up = try await api.upload(kinds: draft.media.map(\.kind))
+            let up = try await api.upload(kinds: files.map(\.kind))
             draftId = up.draftId
-            let total = max(1, draft.media.reduce(Int64(0)) { $0 + $1.size })
+            let total = max(1, files.reduce(Int64(0)) { $0 + $1.size })
             var done: Int64 = 0
-            for (i, (file, target)) in zip(draft.media, up.files).enumerated() {
-                let step = draft.media.count > 1 ? "Завантажуємо \(i + 1) з \(draft.media.count)…" : "Завантажуємо…"
+            for (i, (file, target)) in zip(files, up.files).enumerated() {
+                let isCover = i >= draft.media.count
+                let step = isCover ? "Завантажуємо обкладинку…" : draft.media.count > 1 ? "Завантажуємо \(i + 1) з \(draft.media.count)…" : "Завантажуємо…"
                 let base = done
                 sending = SendProgress(step: step, fraction: Double(base) / Double(total))
                 try await SocialAPI.put(file: file.file, to: target.url, contentType: target.contentType) { sent in
                     Task { @MainActor in self.sending?.fraction = Double(base + sent) / Double(total) }
                 }
                 done += file.size
-                media.append(["path": target.path, "kind": file.kind.rawValue])
+                if isCover { coverPath = target.path } else { media.append(["path": target.path, "kind": file.kind.rawValue]) }
             }
         }
 
@@ -198,7 +235,11 @@ final class AppModel {
             "scheduledAt": SocialAPI.iso(max(draft.scheduledAt, .now)),
         ]
         if draft.separateThreads, draft.chosenPlatforms.contains(.threads) { post["threadsText"] = draft.threadsText }
-        if let first = draft.media.first, let thumb = MediaProcessor.thumbBase64(first.preview) { post["thumb"] = thumb }
+        if let coverPath { post["coverPath"] = coverPath }
+        if let ms = draft.sentCoverMs { post["coverOffsetMs"] = ms }
+        // The list shows the cover the post goes out with.
+        let listImage = cover?.preview ?? (draft.sentCoverMs != nil ? draft.coverFrame : nil) ?? draft.media.first?.preview
+        if let listImage, let thumb = MediaProcessor.thumbBase64(listImage) { post["thumb"] = thumb }
         _ = try await api.create(draftId: draftId, post: post)
         MediaProcessor.clearTemp()
         await refresh()

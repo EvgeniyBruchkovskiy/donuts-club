@@ -104,8 +104,8 @@ class FakeMeta implements PublishApi {
     this.calls.push(what);
     return `${this.name}-${what}-${++this.n}`;
   }
-  async single(kind: string, item: { url: string } | undefined, text: string) {
-    return this.id(`single:${kind}:${item?.url ?? "-"}:${text}`);
+  async single(kind: string, item: { url: string } | undefined, text: string, cover?: { url?: string; offsetMs?: number }) {
+    return this.id(`single:${kind}:${item?.url ?? "-"}:${text}${cover ? `:cover=${cover.url ?? cover.offsetMs}` : ""}`);
   }
   async carouselItem(item: { url: string }) {
     return this.id(`item:${item.url}`);
@@ -225,8 +225,29 @@ describe("validatePost", () => {
     ["past time", { scheduledAt: new Date(NOW.getTime() - 11 * MIN).toISOString() }],
     ["too far ahead", { scheduledAt: new Date(NOW.getTime() + 61 * 24 * 60 * MIN).toISOString() }],
     ["non-JPEG thumb", { thumb: "iVBORw0KGgo=" }],
+    ["a cover on a photo post", { coverOffsetMs: 1000 }],
   ])("rejects %s", (_name, over) => {
     expect(() => validatePost({ ...ok, ...over }, DRAFT, NOW)).toThrow(expect.objectContaining({ code: "invalid-argument" }));
+  });
+
+  const reels = { ...ok, kind: "video", media: [{ path: `social/${DRAFT}/0.mp4`, kind: "video" }] };
+
+  it("takes a Reels cover as an uploaded photo or a moment of the video", () => {
+    expect(validatePost({ ...reels, coverPath: `social/${DRAFT}/1.jpg` }, DRAFT, NOW)).toMatchObject({ coverPath: `social/${DRAFT}/1.jpg` });
+    expect(validatePost({ ...reels, coverOffsetMs: 2500 }, DRAFT, NOW)).toMatchObject({ coverOffsetMs: 2500 });
+    expect(validatePost({ ...reels, coverPath: null, coverOffsetMs: null }, DRAFT, NOW)).not.toHaveProperty("coverPath");
+  });
+
+  it.each([
+    ["both kinds of cover", { coverPath: `social/${DRAFT}/1.jpg`, coverOffsetMs: 0 }],
+    ["another draft's cover", { coverPath: "social/ffffffffffffffff/1.jpg" }],
+    ["a video as the cover", { coverPath: `social/${DRAFT}/1.mp4` }],
+    ["the video itself as the cover", { coverPath: `social/${DRAFT}/0.mp4` }],
+    ["a negative moment", { coverOffsetMs: -1 }],
+    ["a fractional moment", { coverOffsetMs: 1.5 }],
+    ["a moment past 15 minutes", { coverOffsetMs: 15 * 60_000 + 1 }],
+  ])("rejects a Reels cover: %s", (_name, over) => {
+    expect(() => validatePost({ ...reels, ...over }, DRAFT, NOW)).toThrow(expect.objectContaining({ code: "invalid-argument", message: "Обкладинка буває лише в Reels — оберіть її ще раз." }));
   });
 });
 
@@ -272,6 +293,21 @@ describe("runSocialTick", () => {
     p = social.posts.get(id)!;
     expect(p.status).toBe("published");
     expect(meta.instagram.calls.filter((c) => c.startsWith("single"))).toHaveLength(1); // container reused
+  });
+
+  it("gives Reels their cover and deletes the cover with the video", async () => {
+    const { social, media, meta, tick } = setup();
+    const video = { path: `social/${DRAFT}/0.mp4`, kind: "video" as const };
+    const id = await social.addPost(post({ kind: "video", media: [video], coverPath: `social/${DRAFT}/1.jpg` }));
+    await tick();
+    expect(social.posts.get(id)!.status).toBe("published");
+    expect(meta.instagram.calls[0]).toBe(`single:video:https://read/social/${DRAFT}/0.mp4:Нові пончики з фісташкою 🍩:cover=https://read/social/${DRAFT}/1.jpg`);
+    expect(media.removed).toEqual([`social/${DRAFT}/0.mp4`, `social/${DRAFT}/1.jpg`]);
+
+    const framed = await social.addPost(post({ kind: "video", platforms: ["instagram"], media: [video], coverOffsetMs: 3200 }));
+    await tick();
+    expect(social.posts.get(framed)!.status).toBe("published");
+    expect(meta.instagram.calls.at(-2)).toBe(`single:video:https://read/social/${DRAFT}/0.mp4:Нові пончики з фісташкою 🍩:cover=3200`);
   });
 
   it("does not touch a post another tick holds", async () => {
@@ -464,6 +500,13 @@ describe("socialAction", () => {
     const { id } = (await socialAction(create({ thumb: THUMB }), IP, PIN, deps)) as { id: string };
     expect(social.posts.get(id)).toMatchObject({ status: "scheduled", caption: "Пончик дня", thumb: THUMB });
 
+    const reels = { kind: "video", media: [{ path: `social/${DRAFT}/1.mp4`, kind: "video" }], coverPath: `social/${DRAFT}/2.jpg` };
+    media.files.add(`social/${DRAFT}/1.mp4`);
+    await expect(socialAction(create(reels), IP, PIN, deps)).rejects.toMatchObject({ code: "invalid-argument" });
+    media.files.add(`social/${DRAFT}/2.jpg`);
+    const r = (await socialAction(create(reels), IP, PIN, deps)) as { id: string };
+    expect(social.posts.get(r.id)).toMatchObject({ kind: "video", coverPath: `social/${DRAFT}/2.jpg` });
+
     delete social.accounts.threads;
     await expect(socialAction(create(), IP, PIN, deps)).rejects.toMatchObject({ code: "failed-precondition", message: "Підключіть Threads у налаштуваннях." });
   });
@@ -493,10 +536,10 @@ describe("socialAction", () => {
 
   it("removes a post with its media, but not while it is publishing", async () => {
     const { deps, social, media } = setup();
-    const id = await social.addPost(post());
+    const id = await social.addPost(post({ kind: "video", media: [{ path: `social/${DRAFT}/0.mp4`, kind: "video" }], coverPath: `social/${DRAFT}/1.jpg` }));
     expect(await socialAction({ pin: PIN, action: "remove", id }, IP, PIN, deps)).toEqual({ ok: true });
     expect(social.posts.has(id)).toBe(false);
-    expect(media.removed).toEqual([`social/${DRAFT}/0.jpg`]);
+    expect(media.removed).toEqual([`social/${DRAFT}/0.mp4`, `social/${DRAFT}/1.jpg`]);
 
     const busy = await social.addPost(post({ status: "publishing", leaseUntil: NOW }));
     await expect(socialAction({ pin: PIN, action: "remove", id: busy }, IP, PIN, deps)).rejects.toMatchObject({ code: "failed-precondition" });
@@ -555,6 +598,24 @@ describe("Instagram token kinds", async () => {
     const pub = fake({ id: "c1" });
     await instagramApi("1784", "EAAtoken-0123456789", pub.f).single("image", { path: "p", kind: "image", url: "https://x/y.jpg" }, "Hi");
     expect(pub.urls[0]).toBe("https://graph.facebook.com/v24.0/1784/media");
+  });
+
+  it("sends the Reels cover as cover_url or thumb_offset", async () => {
+    const bodies: URLSearchParams[] = [];
+    const f = async (_url: string, init?: { body?: URLSearchParams }) => {
+      if (init?.body) bodies.push(init.body);
+      return { ok: true, status: 200, json: async () => ({ id: "c1" }) };
+    };
+    const ig = instagramApi("1784", "IGtoken-0123456789", f, "instagram");
+    const video = { path: "p", kind: "video" as const, url: "https://x/v.mp4" };
+    await ig.single("video", video, "Hi", { url: "https://x/c.jpg" });
+    await ig.single("video", video, "Hi", { offsetMs: 0 });
+    await ig.single("video", video, "Hi");
+    expect(bodies.map((b) => [b.get("media_type"), b.get("cover_url"), b.get("thumb_offset")])).toEqual([
+      ["REELS", "https://x/c.jpg", null],
+      ["REELS", null, "0"],
+      ["REELS", null, null],
+    ]);
   });
 
   it("keeps Instagram Login tokens on graph.instagram.com", async () => {

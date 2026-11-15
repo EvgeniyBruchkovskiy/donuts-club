@@ -134,6 +134,17 @@ enum MediaProcessor {
         return MediaFile(kind: .video, file: out, preview: UIImage(cgImage: frame), duration: duration)
     }
 
+    /// One frame of a video, upright, for picking the Reels cover.
+    static func frame(of url: URL, at seconds: Double, maxSide: CGFloat = 600) async throws -> UIImage {
+        let gen = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        gen.appliesPreferredTrackTransform = true
+        gen.maximumSize = CGSize(width: maxSide, height: maxSide)
+        // The exact frame Instagram will take for this moment.
+        gen.requestedTimeToleranceBefore = .zero
+        gen.requestedTimeToleranceAfter = CMTime(value: 1, timescale: 30)
+        return UIImage(cgImage: try await gen.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image)
+    }
+
     /// ~360 px JPEG for the server-side list preview (kept after the originals are deleted).
     static func thumbBase64(_ image: UIImage) -> String? {
         let small = image.preparingThumbnail(of: fit(image.size, max: 360)) ?? image

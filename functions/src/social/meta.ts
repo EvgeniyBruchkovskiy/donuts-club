@@ -18,9 +18,15 @@ export class MetaError extends Error {
 
 export type ContainerStatus = { code: "ready" } | { code: "wait" } | { code: "error"; message: string };
 
+/** A Reels cover: an image link or a moment of the video. Threads has no such option. */
+export interface ReelsCover {
+  url?: string;
+  offsetMs?: number;
+}
+
 export interface PublishApi {
   /** A container for a single photo, video, story or text post. */
-  single(kind: PostKind, item: (MediaItem & { url: string }) | undefined, text: string): Promise<string>;
+  single(kind: PostKind, item: (MediaItem & { url: string }) | undefined, text: string, cover?: ReelsCover): Promise<string>;
   carouselItem(item: MediaItem & { url: string }): Promise<string>;
   carousel(children: string[], text: string): Promise<string>;
   status(containerId: string): Promise<ContainerStatus>;
@@ -133,11 +139,14 @@ export function instagramApi(userId: string, token: string, fetchFn: Fetch, igHo
   const post = (path: string, p: Record<string, string>) => call(fetchFn, "POST", `${base}/${path}`, { ...p, access_token: token });
   const media = (p: Record<string, string>) => post(`${userId}/media`, p).then(idOf);
   return {
-    single(kind, item, text) {
+    single(kind, item, text, cover) {
       if (!item) throw new MetaError("Instagram потребує фото або відео");
       const src: Record<string, string> = item.kind === "video" ? { video_url: item.url } : { image_url: item.url };
       if (kind === "story") return media({ media_type: "STORIES", ...src });
-      if (item.kind === "video") return media({ media_type: "REELS", ...src, caption: text, share_to_feed: "true" });
+      if (item.kind === "video") {
+        const c: Record<string, string> = cover?.url ? { cover_url: cover.url } : cover?.offsetMs !== undefined ? { thumb_offset: String(cover.offsetMs) } : {};
+        return media({ media_type: "REELS", ...src, caption: text, share_to_feed: "true", ...c });
+      }
       return media({ ...src, caption: text });
     },
     carouselItem(item) {
