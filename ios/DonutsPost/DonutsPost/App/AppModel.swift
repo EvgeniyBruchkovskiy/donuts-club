@@ -126,6 +126,8 @@ final class AppModel {
     var loading = false
     var error: String?
     var lastLoaded: Date?
+    /// The first load after a cold start is done, so the screens show real accounts and posts.
+    var started: Bool { lastLoaded != nil }
     /// A post opened from a push.
     var openPost: String?
     private var deviceToken: String?
@@ -161,6 +163,8 @@ final class AppModel {
         pin = nil
         posts = []
         accounts = Accounts()
+        lastLoaded = nil
+        error = nil
     }
 
     init() {
@@ -170,6 +174,7 @@ final class AppModel {
             me = Me(name: "Власник", role: .admin)
             accounts = DemoData.accounts
             posts = DemoData.posts
+            lastLoaded = .now
         }
         #endif
     }

@@ -33,7 +33,6 @@ struct RootView: View {
             }
             .task { await model.refresh() }
         }
-        .task { await model.refresh() }
         .onChange(of: phase) { _, p in
             if p == .active { Task { await model.refresh() } }
         }
@@ -51,4 +50,41 @@ struct RootView: View {
 /// A post opened from a push notification.
 private struct OpenPost: Identifiable {
     let id: String
+}
+
+/// Shown on a cold start until the first load is in, so the app never looks signed out or unconnected.
+struct StartupView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Spacer()
+            Image("Logo")
+                .resizable()
+                .frame(width: 96, height: 96)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .shadow(color: .choco.opacity(0.15), radius: 12, y: 6)
+            Text("Donuts Post")
+                .font(.rounded(.largeTitle, weight: .heavy))
+            if let e = model.error, !model.loading {
+                Text(e)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 280)
+                Button("Спробувати ще раз") { Task { await model.refresh() } }
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
+            } else {
+                ProgressView("Завантажуємо…")
+                    .padding(.top, 4)
+            }
+            Spacer()
+            Spacer()
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity)
+        .background(Color(uiColor: .systemGroupedBackground))
+        .task { await model.refresh() }
+    }
 }

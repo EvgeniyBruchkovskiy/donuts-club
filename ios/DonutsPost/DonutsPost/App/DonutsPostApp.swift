@@ -10,6 +10,8 @@ struct DonutsPostApp: App {
             Group {
                 if model.pin == nil {
                     LoginView()
+                } else if !model.started {
+                    StartupView()
                 } else {
                     RootView()
                 }
