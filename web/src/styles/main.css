@@ -225,7 +225,8 @@ html,body{overflow-x:clip}
 .about-art{position:relative;height:420px}
 .about-card{background:#fff;border-radius:28px;padding:26px;box-shadow:var(--shadow);position:absolute}
 .feature-row{display:flex;gap:16px;margin-top:22px;flex-wrap:wrap}
-.about-play{display:inline-block;margin-top:26px}
+.about-plays{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+.about-play{display:inline-block}
 .feat{display:flex;gap:12px;align-items:flex-start;background:#fff;border-radius:18px;padding:16px 18px;box-shadow:0 10px 24px rgba(210,120,80,.1);flex:1 1 200px}
 .feat .ic{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;font-size:22px;flex-shrink:0;background:#FFEAF2}
 .feat b{display:block;font-size:16px}
