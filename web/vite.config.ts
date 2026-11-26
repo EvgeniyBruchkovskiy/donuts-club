@@ -1,9 +1,9 @@
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import { resolve } from "node:path";
 
-const PAGES = ["account", "feedback", "staff"];
+const PAGES = ["account", "feedback", "kids", "staff"];
 
-/** Dev/preview: serve /account, /feedback, /staff like Firebase Hosting's cleanUrls does. */
+/** Dev/preview: serve /account, /feedback, /kids, /staff like Firebase Hosting's cleanUrls does. */
 const cleanUrls = (): Plugin => {
   const rewrite = (req: { url?: string }, _res: unknown, next: () => void) => {
     const m = /^\/([a-z]+)(\?.*)?$/.exec(req.url ?? "");

@@ -1,0 +1,153 @@
+/* /kids — a full-screen toy for little ones: no scrolling, no zoom, nothing to read. */
+:root {
+  --cream: #FFF6EC;
+  --ink: #3B2415;
+  --pink: #FF6FA6;
+  --dough: #E9A85C;
+  --mint: #57D4B6;
+  --yellow: #FFC93C;
+  --blue: #63BFFF;
+  --purple: #B98CFF;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body.kids {
+  position: fixed;
+  inset: 0;
+  font-family: Fredoka, ui-rounded, system-ui, sans-serif;
+  color: var(--ink);
+  background: linear-gradient(180deg, #FFF9F2 0%, var(--cream) 55%, #FFE9F1 100%);
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* soft colour blobs drifting behind the donut */
+.kids-bg { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.kids-blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(40px);
+  opacity: .55;
+  animation: kids-drift 18s ease-in-out infinite alternate;
+}
+.kids-blob-pink { width: 60vmax; height: 60vmax; left: -20vmax; top: -15vmax; background: #FFD3E5; }
+.kids-blob-blue { width: 50vmax; height: 50vmax; right: -20vmax; top: 30vh; background: #CFEBFF; animation-delay: -6s; }
+.kids-blob-yellow { width: 45vmax; height: 45vmax; left: 10vw; bottom: -25vmax; background: #FFEBB5; animation-delay: -12s; }
+@keyframes kids-drift {
+  to { transform: translate(6vmax, 4vmax) scale(1.08); }
+}
+
+/* floor the donut stands on */
+.kids::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 22vh;
+  background: radial-gradient(120% 100% at 50% 100%, #FFD9C2 0%, rgba(255, 217, 194, 0) 70%);
+  pointer-events: none;
+}
+
+.kids-bar {
+  position: absolute;
+  z-index: 2;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.kids-btn {
+  pointer-events: auto;
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 4px 0 var(--ink);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform .12s ease, box-shadow .12s ease;
+}
+.kids-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+.kids-btn:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+.kids-btn svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.kids-btn .kids-spk { fill: var(--yellow); }
+.kids-btn .kids-x { display: none; }
+.kids-btn.is-muted { background: #F1E6DA; }
+.kids-btn.is-muted .kids-wave { display: none; }
+.kids-btn.is-muted .kids-x { display: inline; }
+
+/* the whole screen is the play area */
+.kids-stage {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  cursor: pointer;
+}
+.kids-donut {
+  width: min(92vw, 62vh, 560px);
+  height: auto;
+  overflow: visible;
+  margin-top: 8vh;
+}
+
+/* first-visit nudge: a little hand tapping the donut */
+.kids-hint {
+  position: absolute;
+  left: 50%;
+  top: 62%;
+  width: 72px;
+  height: 72px;
+  margin-left: -22px;
+  pointer-events: none;
+  animation: kids-poke 1.4s ease-in-out infinite;
+  transition: opacity .3s ease;
+}
+.kids-hint.is-gone { opacity: 0; animation: none; }
+.kids-hint svg { width: 100%; height: 100%; overflow: visible; }
+.kids-hand { fill: #fff; stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; }
+.kids-ring {
+  fill: none;
+  stroke: var(--pink);
+  stroke-width: 3;
+  transform-origin: 26px 20px;
+  animation: kids-ring 1.4s ease-out infinite;
+}
+@keyframes kids-poke {
+  0%, 100% { transform: translate(8px, 10px); }
+  45%, 55% { transform: translate(0, 0); }
+}
+@keyframes kids-ring {
+  0%, 40% { opacity: 0; transform: scale(.3); }
+  50% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.5); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kids-blob, .kids-hint, .kids-ring { animation: none; }
+  .kids-ring { opacity: 1; }
+}

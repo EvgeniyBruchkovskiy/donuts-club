@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Пончик-друг — DONUTS CLUB</title>
+<meta name="description" content="Гра для малечі: потапай пончика — він стрибає, крутиться і сміється." />
+<meta name="robots" content="noindex" />
+<link rel="icon" href="/favicon.ico" sizes="48x48" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<meta name="theme-color" content="#FFF6EC" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&display=swap" rel="stylesheet">
+<script type="module" src="/src/kids/main.ts"></script>
+</head>
+<body class="kids">
+<div class="kids-bg" aria-hidden="true">
+  <span class="kids-blob kids-blob-pink"></span>
+  <span class="kids-blob kids-blob-blue"></span>
+  <span class="kids-blob kids-blob-yellow"></span>
+</div>
+
+<header class="kids-bar">
+  <a class="kids-btn" href="/" aria-label="На сайт DONUTS CLUB">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+  </a>
+  <button id="kidsSound" class="kids-btn" type="button" aria-pressed="true" aria-label="Вимкнути звук">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path class="kids-spk" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
+      <path class="kids-wave" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />
+      <path class="kids-x" d="M16 9.5l5 5M21 9.5l-5 5" />
+    </svg>
+  </button>
+</header>
+
+<main id="kidsStage" class="kids-stage" aria-label="Пончик: торкайся, тримай, проводь пальцем">
+  <div id="kidsHint" class="kids-hint" aria-hidden="true">
+    <svg viewBox="0 0 64 64"><circle class="kids-ring" cx="26" cy="20" r="12" /><path class="kids-hand" d="M22 34V18a4 4 0 0 1 8 0v12l4-1a4 4 0 0 1 4 1l2-.5a4 4 0 0 1 4 2l1-.3a4 4 0 0 1 5 3.6V46c0 7-5 12-12 12h-4c-4 0-7-2-9-5l-8-12a3.5 3.5 0 0 1 5-4.6z" /></svg>
+  </div>
+</main>
+</body>
+</html>
