@@ -47,6 +47,22 @@ body.kids {
   to { transform: translate(6vmax, 4vmax) scale(1.08); }
 }
 
+/* the brand name on the wall behind the donut, fading out in the middle where the donut stands */
+.kids-word {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  transform: translate(-50%, -50%);
+  font-weight: 700;
+  font-size: min(23vw, 180px);
+  line-height: 1;
+  letter-spacing: .02em;
+  color: var(--pink);
+  white-space: nowrap;
+  -webkit-mask-image: radial-gradient(closest-side, rgba(0, 0, 0, .18) 0%, rgba(0, 0, 0, .3) 45%, #000 100%);
+  mask-image: radial-gradient(closest-side, rgba(0, 0, 0, .18) 0%, rgba(0, 0, 0, .3) 45%, #000 100%);
+}
+
 /* floor the donut stands on */
 .kids::after {
   content: "";
