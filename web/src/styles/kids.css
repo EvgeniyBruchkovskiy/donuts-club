@@ -51,8 +51,9 @@ body.kids {
 .kids-word {
   position: absolute;
   left: 50%;
-  top: 38%;
+  top: 46%;
   transform: translate(-50%, -50%);
+  opacity: .6;
   font-weight: 700;
   font-size: min(23vw, 180px);
   line-height: 1;
