@@ -1,5 +1,5 @@
 import { Timestamp, type Firestore } from "firebase-admin/firestore";
-import { canClaim, type CacheEntry, type Feedback, type LedgerEntry, type LedgerOutcome, type LedgerStatus, type Profile, type RateWindow, type Store } from "./store.js";
+import { canClaim, type CacheEntry, type Feedback, type GameTicket, type LedgerEntry, type LedgerOutcome, type LedgerStatus, type Profile, type RateWindow, type Store } from "./store.js";
 
 // Collections (all closed to clients by firestore.rules; Admin SDK bypasses rules):
 //   profiles/{uid}          uid → Poster client_id
@@ -8,6 +8,7 @@ import { canClaim, type CacheEntry, type Feedback, type LedgerEntry, type Ledger
 //   config/bonusRules       bonus rules (owner edits in the console; disabled by default)
 //   bonusLedger/{uid_rule_period}  one entry per accrual — the idempotency journal
 //   feedback/{auto}         guest reviews from /feedback
+//   gameTickets/{random}    started rounds of the «Глазур» game (one bonus claim each)
 export class FirestoreStore implements Store {
   constructor(private readonly db: Firestore) {}
 
@@ -55,6 +56,26 @@ export class FirestoreStore implements Store {
 
   async finishLedger(key: string, o: LedgerOutcome): Promise<void> {
     await this.db.doc(`bonusLedger/${key}`).set({ ...o, finishedAt: Timestamp.fromDate(o.finishedAt) }, { merge: true });
+  }
+
+  async getLedger(keys: string[]): Promise<({ status: LedgerStatus; amountUah: number } | null)[]> {
+    if (!keys.length) return [];
+    const snaps = await this.db.getAll(...keys.map((k) => this.db.doc(`bonusLedger/${k}`)));
+    return snaps.map((s) => (s.exists ? { status: s.get("status") as LedgerStatus, amountUah: Number(s.get("amountUah")) || 0 } : null));
+  }
+
+  async createGameTicket(id: string, t: GameTicket): Promise<void> {
+    await this.db.doc(`gameTickets/${id}`).create({ uid: t.uid, startedAt: Timestamp.fromDate(t.startedAt), expiresAt: Timestamp.fromDate(t.expiresAt) });
+  }
+
+  async useGameTicket(id: string, uid: string, now: Date): Promise<GameTicket | null> {
+    const ref = this.db.doc(`gameTickets/${id}`);
+    return this.db.runTransaction(async (tx) => {
+      const s = await tx.get(ref);
+      if (!s.exists || s.get("uid") !== uid || s.get("usedAt")) return null;
+      tx.update(ref, { usedAt: Timestamp.fromDate(now) });
+      return { uid, startedAt: (s.get("startedAt") as Timestamp).toDate(), expiresAt: (s.get("expiresAt") as Timestamp).toDate() };
+    });
   }
 
   async findUidByClientId(clientId: number): Promise<string | null> {

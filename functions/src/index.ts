@@ -12,6 +12,7 @@ import { getMyLoyalty as getMyLoyaltyImpl, type Deps } from "./loyalty.js";
 import { normalizePhone } from "./phone.js";
 import { PosterClient, PosterError } from "./poster/client.js";
 import { runBirthdayBonuses } from "./bonus/birthday.js";
+import { gameClaim as gameClaimImpl, gameStart as gameStartImpl } from "./bonus/game.js";
 import { ipKey, publicReviews as publicReviewsImpl, staffAction as staffActionImpl, submitFeedback as submitFeedbackImpl, type FeedbackDeps } from "./feedback.js";
 import { registerMe as registerMeImpl } from "./register.js";
 import { BucketMediaStore, FirestoreSocialStore } from "./social/firestoreSocialStore.js";
@@ -218,6 +219,22 @@ export const registerMe = onCall(callableOpts, (req) =>
   }),
 );
 
+/** «Глазур» (/game): what a round can earn today, and a ticket to claim it with. */
+export const gameStart = onCall(callableOpts, (req) =>
+  run("gameStart", () => {
+    const { uid, digits } = caller(req);
+    return gameStartImpl(uid, digits, req.data, deps());
+  }),
+);
+
+/** «Глазур»: the round reached the bonus level — credits config/bonusRules.game within its day/month limits. */
+export const gameClaim = onCall(callableOpts, (req) =>
+  run("gameClaim", () => {
+    const { uid, digits } = caller(req);
+    return gameClaimImpl(uid, digits, req.data, deps());
+  }),
+);
+
 /** Guest review from /feedback — no sign-in; App Check + per-IP limit keep bots out. */
 export const submitFeedback = onCall({ ...callableOpts, secrets: [] }, (req) =>
   run("submitFeedback", () => submitFeedbackImpl(req.data, clientIp(req), feedbackDeps())),
@@ -248,7 +265,7 @@ export const staffAction = onCall({ ...callableOpts, secrets: [STAFF_PIN] }, (re
 
 /**
  * Daily at 09:00 Kyiv: birthday rule from config/bonusRules (disabled by default).
- * No client-callable way to credit bonuses exists — only this job and the welcome rule inside callables.
+ * Other accruals: the welcome rule inside callables and the game bonus (gameClaim, capped per day/month).
  */
 export const birthdayBonuses = onSchedule(
   { schedule: "0 9 * * *", timeZone: "Europe/Kyiv", secrets: [POSTER_TOKEN], memory: "256MiB", timeoutSeconds: 300, retryCount: 0 },

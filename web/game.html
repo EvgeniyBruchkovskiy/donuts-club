@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Глазур — гра від DONUTS CLUB</title>
+<meta name="description" content="Прикрась пончик топінгом і не влуч у вже покладений. Гра від кав'ярні DONUTS CLUB у Кропивницькому." />
+<meta name="robots" content="noindex" />
+<link rel="icon" href="/favicon.ico" sizes="48x48" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<meta name="theme-color" content="#FF6FA6" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Baloo+2:wght@500;600;700;800&display=swap" rel="stylesheet">
+<script type="module" src="/src/game/main.ts"></script>
+</head>
+<body class="acc-page gm-page">
+<header class="nav">
+  <div class="wrap nav-in">
+    <a class="brand" href="/"><img class="logo logo-full" src="/img/logofull.webp" width="483" height="520" alt="DONUTS CLUB"><span class="wm-wrap"><span class="wm">DONUTS<b> CLUB</b></span><small class="brand-sub">Кропивницький</small></span></a>
+    <a href="/" class="acc-back">← На сайт</a>
+  </div>
+</header>
+
+<main id="stage" class="gm-stage">
+  <canvas id="board" aria-label="Пончик на тарілці, що крутиться. Торкніться екрана, щоб кинути топінг."></canvas>
+
+  <div class="gm-hud" aria-live="polite">
+    <div class="gm-top">
+      <p class="gm-pill"><b id="hudLevel">Рівень 1</b><span id="hudName"></span></p>
+      <p class="gm-score" id="hudScore">0</p>
+    </div>
+    <div class="gm-progress"><div id="hudBar" class="gm-bar"></div><span id="hudLeft" class="gm-count"></span></div>
+  </div>
+  <p id="hint" class="gm-hint">Торкнись, щоб кинути топінг</p>
+
+  <section class="gm-card" data-card="start">
+    <div id="startPhotos" class="gm-photos" aria-hidden="true"></div>
+    <h1 class="gm-title">Глазур</h1>
+    <p class="gm-text">Пончик крутиться на тарілці — прикрашай його топінгом. Влучиш у вже покладений — гра закінчиться. Прикрась пончик повністю, і відкриється наступний з нашого меню.</p>
+    <p id="startBonus" class="gm-bonus" hidden></p>
+    <button id="playBtn" class="btn btn-primary gm-btn" type="button">Грати</button>
+    <p id="startBest" class="gm-best"></p>
+  </section>
+
+  <section class="gm-card" data-card="win" hidden>
+    <img id="winPhoto" class="gm-photo" src="/img/marshmallow.webp" alt="Маршмелоу" width="560" height="440" />
+    <span class="eyebrow">Готово!</span>
+    <h1 class="gm-title gm-title-s">Ти зібрав <span id="winName"></span></h1>
+    <p class="gm-text">Рахунок: <b id="winScore">0</b>. Такий самий чекає на тебе в нас на вітрині.</p>
+    <p id="winBonus" class="gm-bonus" hidden></p>
+    <button id="nextBtn" class="btn btn-primary gm-btn" type="button">Наступний пончик</button>
+    <a class="gm-menu" href="/#menu">Подивитись меню →</a>
+  </section>
+
+  <section class="gm-card" data-card="over" hidden>
+    <img id="overPhoto" class="gm-photo gm-photo-s" src="/img/marshmallow.webp" alt="Маршмелоу" width="560" height="440" />
+    <span class="eyebrow">Ой!</span>
+    <h1 class="gm-title">Зіткнулися</h1>
+    <p class="gm-big" id="overScore">0</p>
+    <p class="gm-text" id="overLevel"></p>
+    <p class="gm-best" id="overBest"></p>
+    <button id="againBtn" class="btn btn-primary gm-btn" type="button">Ще раз</button>
+    <a class="gm-menu" href="/#menu">Скуштувати справжні пончики →</a>
+  </section>
+</main>
+</body>
+</html>

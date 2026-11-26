@@ -253,6 +253,11 @@ async function renderCabinet(l: Loyalty, phone = auth.currentUser?.phoneNumber ?
   if (qr) {
     await QRCode.toCanvas($<HTMLCanvasElement>("cabQr"), qr, { width: 200, margin: 1, color: { dark: "#3B2415", light: "#ffffff" } });
   }
+  // Came from the game to sign in or join: go back to it (it claims the round's bonus itself).
+  if (new URLSearchParams(location.search).get("from") === "game") {
+    location.replace("/game");
+    return;
+  }
   show("cabinet");
 }
 

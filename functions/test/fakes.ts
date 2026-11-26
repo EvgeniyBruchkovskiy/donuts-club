@@ -3,7 +3,7 @@ import type { CreateClientInput, PosterApi, PosterClientRecord, PosterTransactio
 import { walletConfig } from "../src/wallet/config.js";
 import type { PushResult, WalletDeps } from "../src/wallet/service.js";
 import type { WalletPass, WalletStore } from "../src/wallet/store.js";
-import { canClaim, type CacheEntry, type Feedback, type LedgerEntry, type LedgerOutcome, type LedgerStatus, type Profile, type RateWindow, type Store } from "../src/store.js";
+import { canClaim, type CacheEntry, type Feedback, type GameTicket, type LedgerEntry, type LedgerOutcome, type LedgerStatus, type Profile, type RateWindow, type Store } from "../src/store.js";
 
 export function client(over: Partial<PosterClientRecord> = {}): PosterClientRecord {
   return {
@@ -111,6 +111,23 @@ export class MemoryStore implements Store {
   }
   async finishLedger(key: string, o: LedgerOutcome) {
     this.ledger.set(key, { ...this.ledger.get(key)!, ...o });
+  }
+  async getLedger(keys: string[]) {
+    return keys.map((k) => {
+      const e = this.ledger.get(k);
+      return e ? { status: e.status, amountUah: e.amountUah } : null;
+    });
+  }
+  tickets = new Map<string, GameTicket & { usedAt?: Date }>();
+  async createGameTicket(id: string, t: GameTicket) {
+    if (this.tickets.has(id)) throw new Error("exists");
+    this.tickets.set(id, { ...t });
+  }
+  async useGameTicket(id: string, uid: string, now: Date) {
+    const t = this.tickets.get(id);
+    if (!t || t.uid !== uid || t.usedAt) return null;
+    t.usedAt = now;
+    return { uid: t.uid, startedAt: t.startedAt, expiresAt: t.expiresAt };
   }
   async findUidByClientId(clientId: number) {
     for (const [uid, p] of this.profiles) if (p.posterClientId === clientId) return uid;

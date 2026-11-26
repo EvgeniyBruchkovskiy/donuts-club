@@ -19,7 +19,7 @@ export interface RateWindow {
 export interface LedgerEntry {
   uid: string;
   clientId: number;
-  rule: "welcome" | "birthday";
+  rule: "welcome" | "birthday" | "game";
   period: string;
   amountUah: number;
   createdAt: Date;
@@ -33,6 +33,14 @@ export interface LedgerOutcome {
 }
 
 export type LedgerStatus = "pending" | LedgerOutcome["status"];
+
+/** A started round of the «Глазур» game: a bonus can be claimed against it once. */
+export interface GameTicket {
+  uid: string;
+  startedAt: Date;
+  /** For a Firestore TTL policy on `gameTickets` (optional cleanup). */
+  expiresAt: Date;
+}
 
 /**
  * A guest review from /feedback. `phone` is the digits-only 380… form (not verified by SMS).
@@ -61,6 +69,11 @@ export interface Store {
   /** Creates `bonusLedger/{key}` as "pending" unless it exists (a "failed" entry may be re-claimed). */
   claimLedger(key: string, entry: LedgerEntry): Promise<boolean>;
   finishLedger(key: string, outcome: LedgerOutcome): Promise<void>;
+  /** Ledger entries for the given keys, in order (null where none exists). */
+  getLedger(keys: string[]): Promise<({ status: LedgerStatus; amountUah: number } | null)[]>;
+  createGameTicket(id: string, t: GameTicket): Promise<void>;
+  /** Atomically marks the ticket used; null if it doesn't exist, belongs to someone else or was used. */
+  useGameTicket(id: string, uid: string, now: Date): Promise<GameTicket | null>;
   /** uid of the site user linked to a Poster client, if any. */
   findUidByClientId(clientId: number): Promise<string | null>;
   /** Atomically applies `step` to the stored window; returns whether the call is allowed. */

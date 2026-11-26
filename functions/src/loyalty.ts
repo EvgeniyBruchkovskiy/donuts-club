@@ -13,6 +13,7 @@ export const RATE = {
   loyalty: { limit: 20, windowMs: 60_000 },
   register: { limit: 5, windowMs: 3_600_000 },
   wallet: { limit: 10, windowMs: 60_000 },
+  game: { limit: 60, windowMs: 600_000 },
 };
 
 export interface PurchaseItem {
