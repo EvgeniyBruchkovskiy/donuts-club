@@ -288,5 +288,25 @@
     "src": "/img/mms.webp",
     "w": 560,
     "h": 397
+  },
+  "MANDARIN": {
+    "src": "/img/mandarin.webp",
+    "w": 560,
+    "h": 370
+  },
+  "CONFETTI": {
+    "src": "/img/confetti.webp",
+    "w": 560,
+    "h": 375
+  },
+  "YALYNKA": {
+    "src": "/img/yalynka.webp",
+    "w": 560,
+    "h": 391
+  },
+  "SNOWFLAKE": {
+    "src": "/img/snowflake.webp",
+    "w": 560,
+    "h": 383
   }
 }
