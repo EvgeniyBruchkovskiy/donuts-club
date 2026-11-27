@@ -286,6 +286,9 @@ html,body{overflow-x:clip}
 /* ============ FOOTER ============ */
 footer{background:var(--choco);color:#FFE9D8;padding:60px 0 30px;position:relative;margin-top:40px}
 .foot-grid{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:34px}
+footer .brand{color:#FFE9D8}
+footer .brand b{color:#FF9CC4}
+footer .brand .brand-sub{color:#FFD0E3;opacity:1}
 .foot-grid h4{font-size:15px;text-transform:uppercase;letter-spacing:1px;margin-bottom:16px;color:#FFB3D2}
 .foot-grid a,.foot-grid p{display:block;opacity:.82;margin-bottom:10px;font-size:15px}
 .foot-grid a:hover{opacity:1;color:#FF9CC4}
