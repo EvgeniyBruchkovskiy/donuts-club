@@ -44,6 +44,7 @@ let flash = 0;
 
 function resize(): void {
   const r = stage.getBoundingClientRect();
+  if (r.width < 1 || r.height < 1) return; // hidden tab or not laid out yet
   dpr = Math.min(devicePixelRatio || 1, 2);
   W = r.width;
   H = r.height;
@@ -83,6 +84,7 @@ function piece(x: number, y: number, rot: number, v: number, scale = 1): void {
 }
 
 function draw(): void {
+  if (!R) return;
   ctx.clearRect(0, 0, W, H);
   ctx.save();
   if (shake > 0 && !reduceMotion) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
@@ -333,6 +335,9 @@ addEventListener("keydown", (e) => {
 $("playBtn").addEventListener("click", play);
 $("againBtn").addEventListener("click", play);
 $("nextBtn").addEventListener("click", nextLevel);
+// The stage can change size without a window resize (tab opened in the background, zoom,
+// browser chrome), and a stale canvas gets stretched into an oval — so watch the stage itself.
+new ResizeObserver(resize).observe(stage);
 addEventListener("resize", resize);
 
 // ---------- bonuses ----------
