@@ -25,6 +25,7 @@ export interface PlanContext {
   repeatDays: number;
   reelsPerDay: number;
   storiesPerDay: number;
+  postsPerDay: number;
 }
 
 export interface Checked {
@@ -110,7 +111,7 @@ function why(p: Record<string, unknown>, ctx: PlanContext, accepted: (PlanPost &
   ];
   if (p.type === "reel" && sameDay.filter((x) => x === "reel").length >= ctx.reelsPerDay) return "ліміт Reels на цей день";
   if (p.type === "story" && sameDay.filter((x) => x === "story").length >= ctx.storiesPerDay) return "ліміт сторіс на цей день";
-  if (sameDay.length >= 6) return "ліміт публікацій на цей день";
+  if (sameDay.length >= ctx.postsPerDay) return "ліміт публікацій на цей день";
   return null;
 }
 

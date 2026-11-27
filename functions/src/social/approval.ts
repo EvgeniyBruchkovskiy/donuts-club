@@ -5,7 +5,7 @@ import type { SocialDeps } from "./publisher.js";
 export const APPROVAL = {
   reelsPerDay: 1,
   storiesPerDay: 4,
-  postsPerDay: 6,
+  postsPerDay: 1,
   gapMs: 30 * 60_000,
   fromMinute: 8 * 60,
   toMinute: 22 * 60,

@@ -16,6 +16,7 @@ export interface Config {
   repeatDays: number;
   reelsPerDay: number;
   storiesPerDay: number;
+  postsPerDay: number;
   captionScript: string;
   brainTimeoutMs: number;
 }
@@ -50,6 +51,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, file = join(ROO
     repeatDays: int(e.REPEAT_DAYS, 14, 1, 120),
     reelsPerDay: int(e.REELS_PER_DAY, 1, 0, 1),
     storiesPerDay: int(e.STORIES_PER_DAY, 3, 0, 4),
+    postsPerDay: int(e.POSTS_PER_DAY, 1, 1, 6),
     captionScript: join(ROOT, "tools", "caption.swift"),
     brainTimeoutMs: int(e.BRAIN_TIMEOUT_MIN, 15, 1, 60) * 60_000,
   };

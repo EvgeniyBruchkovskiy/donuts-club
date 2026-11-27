@@ -741,7 +741,7 @@ describe("planner drafts and approval", () => {
     await socialAction({ pin: PIN, action: "approve", id: a.id }, IP, PIN, deps);
     await expect(socialAction({ pin: PIN, action: "approve", id: b.id }, IP, PIN, deps)).rejects.toMatchObject({ message: "У цей день уже є Reels — оберіть інший день." });
     await expect(socialAction({ pin: PIN, action: "approve", id: c.id }, IP, PIN, deps)).rejects.toMatchObject({ message: "Між публікаціями має бути щонайменше 30 хвилин." });
-    expect(await socialAction({ pin: PIN, action: "approve", id: d.id }, IP, PIN, deps)).toMatchObject({ status: "scheduled" });
+    await expect(socialAction({ pin: PIN, action: "approve", id: d.id }, IP, PIN, deps)).rejects.toMatchObject({ message: "На цей день уже є публікація, а ліміт — одна на день. Оберіть інший день." });
   });
 
   it("rejects a draft and frees its media", async () => {

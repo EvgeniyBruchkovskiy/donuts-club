@@ -77,7 +77,7 @@ async function plan(cfg: Config, dry: boolean): Promise<void> {
   const input = {
     now: now.toISOString(),
     timezone: "Europe/Kyiv",
-    limits: { reelsPerDay: cfg.reelsPerDay, storiesPerDay: cfg.storiesPerDay, repeatDays: cfg.repeatDays, window: "08:00–22:00", minGapMinutes: 30 },
+    limits: { reelsPerDay: cfg.reelsPerDay, storiesPerDay: cfg.storiesPerDay, postsPerDay: cfg.postsPerDay, repeatDays: cfg.repeatDays, window: "08:00–22:00", minGapMinutes: 30 },
     videos: videos.map(videoInput),
     sales,
     recent: recent.slice(0, 40).map((r) => ({ kind: r.kind, caption: r.caption, scheduledAt: r.scheduledAt, status: r.status, sourceRef: r.sourceRef })),
@@ -89,7 +89,7 @@ async function plan(cfg: Config, dry: boolean): Promise<void> {
 
   const answer = await runBrain(cfg.plannerCmd, prompt, runDir, cfg.brainTimeoutMs);
   await writeFile(join(runDir, "answer.txt"), answer);
-  const checked = checkPlan(extractJson(answer), { now, videos, recent, repeatDays: cfg.repeatDays, reelsPerDay: cfg.reelsPerDay, storiesPerDay: cfg.storiesPerDay });
+  const checked = checkPlan(extractJson(answer), { now, videos, recent, repeatDays: cfg.repeatDays, reelsPerDay: cfg.reelsPerDay, storiesPerDay: cfg.storiesPerDay, postsPerDay: cfg.postsPerDay });
 
   const proposed: string[] = [];
   if (!dry) {

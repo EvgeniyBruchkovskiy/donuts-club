@@ -39,7 +39,7 @@ const story = (n: number, hoursAhead: number, over: Record<string, unknown> = {}
 });
 
 function ctx(over: Partial<PlanContext> = {}): PlanContext {
-  return { now: NOW, videos: [1, 2, 3, 4, 5, 6].map((n) => video(`tg:1:${n}`)), recent: [], repeatDays: 14, reelsPerDay: 1, storiesPerDay: 3, ...over };
+  return { now: NOW, videos: [1, 2, 3, 4, 5, 6].map((n) => video(`tg:1:${n}`)), recent: [], repeatDays: 14, reelsPerDay: 1, storiesPerDay: 3, postsPerDay: 6, ...over };
 }
 
 describe("config", () => {
@@ -124,6 +124,12 @@ describe("plan check", () => {
       "відео tg:1:6 вже було за 14 днів",
     ]);
     expect(r.posts.map((p) => p.media_id)).toEqual(["tg:1:3", "tg:1:4"]);
+  });
+
+  it("keeps to one publication a day on a careful start", () => {
+    const r = checkPlan({ posts: [reel(), story(2, 2), story(3, 30)] }, ctx({ postsPerDay: 1 }));
+    expect(r.dropped.map((d) => d.why)).toEqual(["ліміт публікацій на цей день"]);
+    expect(r.posts.map((p) => p.media_id)).toEqual(["tg:1:1", "tg:1:3"]);
   });
 });
 
