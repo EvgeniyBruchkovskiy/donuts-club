@@ -4,6 +4,9 @@ import { validatePost, type Accounts, type Platform, type SocialAccount, type So
 import { refreshTokens, runSocialTick, TIMING, type MediaStore, type SocialDeps, type SocialStore } from "../src/social/publisher.js";
 import { pushFor, type PushMessage } from "../src/social/push.js";
 import { socialAction, type SocialActionDeps } from "../src/social/service.js";
+import { handleApprovalUpdate, TelegramApproval, webhookSecret, type BotState } from "../src/social/telegram.js";
+import { kyivLabel, parseKyivTime } from "../src/social/approval.js";
+import { salesSummary } from "../src/social/sales.js";
 import { MemoryStore } from "./fakes.js";
 
 const NOW = new Date("2026-11-02T10:00:00Z");
@@ -18,7 +21,14 @@ class MemorySocial implements SocialStore {
   posts = new Map<string, SocialPost>();
   team: TeamMember[] = [];
   devices = new Map<string, SocialDevice>();
+  botState: BotState | null = null;
   seq = 0;
+  async getBotState() {
+    return this.botState ? structuredClone(this.botState) : null;
+  }
+  async setBotState(st: BotState | null) {
+    this.botState = st ? structuredClone(st) : null;
+  }
   async listDevices() {
     return [...this.devices.values()];
   }
@@ -46,7 +56,7 @@ class MemorySocial implements SocialStore {
   async listDue(now: Date) {
     return [...this.posts]
       .filter(([, p]) => {
-        const due = p.status === "scheduled" ? p.scheduledAt : p.status === "publishing" ? (p.leaseUntil ?? p.scheduledAt) : null;
+        const due = p.status === "scheduled" || p.status === "pending_approval" ? p.scheduledAt : p.status === "publishing" ? (p.leaseUntil ?? p.scheduledAt) : null;
         return due !== null && due.getTime() <= now.getTime();
       })
       .map(([id, p]) => ({ ...structuredClone(p), id }));
@@ -634,5 +644,273 @@ describe("Instagram token kinds", async () => {
   it("explains a Facebook token without an Instagram account", async () => {
     const { f } = fake({ data: [{ id: "page1" }] });
     await expect(accountApi("instagram", f).me("EAAtoken-0123456789")).rejects.toThrow();
+  });
+});
+
+describe("planner drafts and approval", () => {
+  const HOUR = 60 * MIN;
+  const synced: { id: string; status: string }[] = [];
+  const notifier = { sync: async (id: string, p: SocialPost) => void synced.push({ id, status: p.status }), ensureWebhook: async () => {} };
+
+  async function withPlanner() {
+    const env = setup();
+    env.deps.approval = notifier;
+    synced.length = 0;
+    const add = async (name: string, role: string) => ((await socialAction({ pin: PIN, action: "addMember", name, role, v: 2 }, IP, PIN, env.deps)) as { pin: string }).pin;
+    const planner = await add("Планувальник", "planner");
+    const editor = await add("Настя", "editor");
+    for (const f of ["0.mp4", "1.mp4", "2.mp4", "3.mp4"]) env.media.files.add(`social/${DRAFT}/${f}`);
+    const propose = (over: Record<string, unknown> = {}, n = 0, at = NOW.getTime() + 6 * HOUR) =>
+      socialAction(
+        {
+          pin: planner,
+          action: "propose",
+          draftId: DRAFT,
+          reason: "Новинка росте у продажах — показуємо новим людям.",
+          sourceRef: `tg:${100 + n}`,
+          post: { kind: "video", platforms: ["instagram", "threads"], caption: "Мандаринка вже тут 🍊", media: [{ path: `social/${DRAFT}/${n}.mp4`, kind: "video" }], thumb: THUMB, scheduledAt: new Date(at).toISOString(), ...over },
+        },
+        IP,
+        PIN,
+        env.deps,
+      ) as Promise<{ id: string }>;
+    return { ...env, planner, editor, propose };
+  }
+
+  it("lets the planner only propose drafts, never publish", async () => {
+    const { deps, planner, propose, social } = await withPlanner();
+    const { id } = await propose();
+    expect(social.posts.get(id)).toMatchObject({ status: "pending_approval", source: "planner", sourceRef: "tg:100", createdBy: "Планувальник" });
+    expect(synced).toEqual([{ id, status: "pending_approval" }]);
+    for (const action of ["create", "update", "now", "remove", "approve", "posts", "team"]) {
+      await expect(socialAction({ pin: planner, action, id }, IP, PIN, deps)).rejects.toMatchObject({ code: "permission-denied" });
+    }
+    const recent = (await socialAction({ pin: planner, action: "recent" }, IP, PIN, deps)) as { items: { sourceRef?: string; status: string }[] };
+    expect(recent.items).toMatchObject([{ sourceRef: "tg:100", status: "pending_approval" }]);
+  });
+
+  it("checks what the planner proposes", async () => {
+    const { propose } = await withPlanner();
+    await expect(propose({}, 0, NOW.getTime() + 13 * HOUR)).rejects.toMatchObject({ message: "Публікуємо лише з 08:00 до 22:00 за Києвом." });
+    await expect(propose({}, 0, NOW.getTime() + MIN)).rejects.toMatchObject({ code: "invalid-argument" });
+    await expect(propose({ media: [{ path: "social/ffffffffffffffff/0.mp4", kind: "video" }] })).rejects.toMatchObject({ code: "invalid-argument" });
+  });
+
+  it("never publishes a draft nobody approved and lets it expire", async () => {
+    const { propose, social, meta, tick, advance } = await withPlanner();
+    const { id } = await propose({}, 0, NOW.getTime() + 2 * HOUR);
+    await tick();
+    advance(3 * HOUR);
+    await tick();
+    expect(meta.instagram.calls).toEqual([]);
+    expect(meta.threads.calls).toEqual([]);
+    expect(social.posts.get(id)!.status).toBe("expired");
+    expect(synced.at(-1)).toEqual({ id, status: "expired" });
+  });
+
+  it("publishes only after the owner approves", async () => {
+    const { deps, editor, propose, social, meta, tick, advance } = await withPlanner();
+    const { id } = await propose({}, 0, NOW.getTime() + 2 * HOUR);
+    await expect(socialAction({ pin: editor, action: "approve", id }, IP, PIN, deps)).rejects.toMatchObject({ code: "permission-denied" });
+    await expect(socialAction({ pin: editor, action: "now", id }, IP, PIN, deps)).rejects.toMatchObject({ message: "Спершу схваліть чернетку." });
+    const r = (await socialAction({ pin: PIN, action: "approve", id }, IP, PIN, deps)) as { status: string; approvedBy: string };
+    expect(r).toMatchObject({ status: "scheduled", approvedBy: "Власник" });
+    advance(2 * HOUR);
+    await tick();
+    expect(social.posts.get(id)!.status).toBe("published");
+    expect(meta.instagram.calls.length).toBeGreaterThan(0);
+  });
+
+  it("keeps a rescheduled draft waiting and refuses to approve a missed one", async () => {
+    const { deps, editor, propose, social, advance } = await withPlanner();
+    const { id } = await propose({}, 0, NOW.getTime() + 2 * HOUR);
+    await socialAction({ pin: editor, action: "update", id, caption: "Новий текст", scheduledAt: new Date(NOW.getTime() + 4 * HOUR).toISOString() }, IP, PIN, deps);
+    expect(social.posts.get(id)).toMatchObject({ status: "pending_approval", caption: "Новий текст" });
+    await expect(socialAction({ pin: editor, action: "update", id, scheduledAt: new Date(NOW.getTime() + 14 * HOUR).toISOString() }, IP, PIN, deps)).rejects.toMatchObject({ code: "failed-precondition" });
+    advance(5 * HOUR);
+    await expect(socialAction({ pin: PIN, action: "approve", id }, IP, PIN, deps)).rejects.toMatchObject({ message: "Час публікації минув — оберіть інший." });
+  });
+
+  it("holds approved planner posts to daily limits and gaps", async () => {
+    const { deps, propose } = await withPlanner();
+    const a = await propose({}, 0, NOW.getTime() + 2 * HOUR);
+    const b = await propose({}, 1, NOW.getTime() + 5 * HOUR);
+    const story = { kind: "story", platforms: ["instagram"], caption: "" };
+    const c = await propose(story, 2, NOW.getTime() + 2 * HOUR + 10 * MIN);
+    const d = await propose(story, 3, NOW.getTime() + 3 * HOUR);
+    await socialAction({ pin: PIN, action: "approve", id: a.id }, IP, PIN, deps);
+    await expect(socialAction({ pin: PIN, action: "approve", id: b.id }, IP, PIN, deps)).rejects.toMatchObject({ message: "У цей день уже є Reels — оберіть інший день." });
+    await expect(socialAction({ pin: PIN, action: "approve", id: c.id }, IP, PIN, deps)).rejects.toMatchObject({ message: "Між публікаціями має бути щонайменше 30 хвилин." });
+    expect(await socialAction({ pin: PIN, action: "approve", id: d.id }, IP, PIN, deps)).toMatchObject({ status: "scheduled" });
+  });
+
+  it("rejects a draft and frees its media", async () => {
+    const { deps, propose, social, media } = await withPlanner();
+    const { id } = await propose();
+    expect(await socialAction({ pin: PIN, action: "reject", id }, IP, PIN, deps)).toMatchObject({ status: "rejected" });
+    expect(media.removed).toEqual([`social/${DRAFT}/0.mp4`]);
+    await expect(socialAction({ pin: PIN, action: "approve", id }, IP, PIN, deps)).rejects.toMatchObject({ message: "Чернетку відхилено." });
+    expect(social.posts.get(id)!.status).toBe("rejected");
+  });
+
+  it("hides drafts and the planner from app builds that do not know them", async () => {
+    const { deps, propose } = await withPlanner();
+    await propose();
+    const old = (await socialAction({ pin: PIN, action: "posts" }, IP, PIN, deps)) as { items: unknown[] };
+    const fresh = (await socialAction({ pin: PIN, action: "posts", v: 2 }, IP, PIN, deps)) as { items: { status: string; reason?: string }[] };
+    expect(old.items).toEqual([]);
+    expect(fresh.items).toMatchObject([{ status: "pending_approval", reason: "Новинка росте у продажах — показуємо новим людям." }]);
+    const team = (v: number) => socialAction({ pin: PIN, action: "team", v }, IP, PIN, deps) as Promise<{ members: { role: string }[] }>;
+    expect((await team(1)).members.map((m) => m.role)).toEqual(["editor"]);
+    expect((await team(2)).members.map((m) => m.role)).toEqual(["planner", "editor"]);
+  });
+});
+
+describe("Kyiv time", () => {
+  it("reads and prints times in Kyiv", () => {
+    const now = new Date("2026-11-27T10:00:00Z");
+    expect(parseKyivTime("18:30", now)?.toISOString()).toBe("2026-11-27T16:30:00.000Z");
+    expect(parseKyivTime("9:05", now)?.toISOString()).toBe("2026-11-28T07:05:00.000Z");
+    expect(parseKyivTime("01.12 08:00", now)?.toISOString()).toBe("2026-12-01T06:00:00.000Z");
+    expect(parseKyivTime("15.07 12:00", now)?.toISOString()).toBe("2027-07-15T09:00:00.000Z");
+    expect(parseKyivTime("25:00", now)).toBeNull();
+    expect(parseKyivTime("завтра", now)).toBeNull();
+    expect(kyivLabel(new Date("2026-11-28T16:30:00Z"))).toBe("сб 28.11 о 18:30");
+    expect(kyivLabel(new Date("2026-07-15T09:00:00Z"))).toBe("ср 15.07 о 12:00");
+  });
+});
+
+describe("approval bot", () => {
+  const cfg = { token: "123:abc", ownerChat: "555", webhookUrl: "https://hook" };
+
+  function bot() {
+    const env = setup();
+    const calls: { method: string; body: Record<string, unknown> }[] = [];
+    const f = (async (url: string, init: RequestInit) => {
+      const method = url.split("/").pop()!;
+      const body = init.body instanceof FormData ? Object.fromEntries([...init.body.entries()].map(([k, v]) => [k, typeof v === "string" ? v : "<file>"])) : JSON.parse(String(init.body));
+      calls.push({ method, body });
+      const result = method === "getWebhookInfo" ? { url: "" } : { message_id: 42 };
+      return new Response(JSON.stringify({ ok: true, result }));
+    }) as typeof fetch;
+    const tg = new TelegramApproval(cfg, env.deps, f);
+    env.deps.approval = tg;
+    return { ...env, tg, calls };
+  }
+
+  const draft = (over: Partial<SocialPost> = {}): SocialPost => ({
+    kind: "video",
+    platforms: ["instagram", "threads"],
+    caption: "Мандаринка вже тут 🍊",
+    media: [{ path: `social/${DRAFT}/0.mp4`, kind: "video" }],
+    thumb: THUMB,
+    scheduledAt: new Date(NOW.getTime() + 3 * 60 * MIN),
+    status: "pending_approval",
+    results: {},
+    createdAt: NOW,
+    updatedAt: NOW,
+    source: "planner",
+    sourceRef: "tg:1",
+    reason: "Новинка росте у продажах.",
+    ...over,
+  });
+
+  it("sends a card with buttons, sets the webhook and remembers the message", async () => {
+    const { tg, social, calls } = bot();
+    const id = await social.addPost(draft());
+    await tg.sync(id, social.posts.get(id)!);
+    expect(calls.map((c) => c.method)).toEqual(["getWebhookInfo", "setWebhook", "sendPhoto"]);
+    expect(calls[1].body).toMatchObject({ url: "https://hook", secret_token: webhookSecret("123:abc") });
+    expect(calls[2].body.caption).toContain("🎬 Reels → Instagram, Threads");
+    expect(calls[2].body.caption).toContain("💡 Новинка росте у продажах.");
+    expect(JSON.parse(String(calls[2].body.reply_markup)).inline_keyboard[0]).toEqual([
+      { text: "✅ Схвалити", callback_data: `a:${id}` },
+      { text: "❌ Відхилити", callback_data: `r:${id}` },
+    ]);
+    expect(social.posts.get(id)!.approval).toEqual({ chatId: "555", messageId: 42, photo: true });
+  });
+
+  it("approves from the owner's chat only and updates the card", async () => {
+    const { tg, deps, social, calls } = bot();
+    const id = await social.addPost(draft({ approval: { chatId: "555", messageId: 42, photo: true } }));
+    await handleApprovalUpdate({ callback_query: { id: "q1", data: `a:${id}`, message: { chat: { id: 999 } } } }, tg, cfg, deps);
+    expect(social.posts.get(id)!.status).toBe("pending_approval");
+    expect(calls.at(-1)).toMatchObject({ method: "answerCallbackQuery", body: { text: "Немає доступу." } });
+    await handleApprovalUpdate({ callback_query: { id: "q2", data: `a:${id}`, message: { chat: { id: 555 } } } }, tg, cfg, deps);
+    expect(social.posts.get(id)).toMatchObject({ status: "scheduled", approvedBy: "Власник (Telegram)" });
+    const edit = calls.find((c) => c.method === "editMessageCaption")!;
+    expect(edit.body.caption).toContain("✅ Схвалено — Власник (Telegram)");
+    expect(edit.body.reply_markup).toEqual({ inline_keyboard: [] });
+  });
+
+  it("changes the text and the time through replies", async () => {
+    const { tg, deps, social, calls } = bot();
+    const id = await social.addPost(draft());
+    const owner = { chat: { id: 555 } };
+    await handleApprovalUpdate({ callback_query: { id: "q", data: `e:${id}`, message: owner } }, tg, cfg, deps);
+    await handleApprovalUpdate({ message: { ...owner, text: "Інший текст 🍩" } }, tg, cfg, deps);
+    expect(social.posts.get(id)!.caption).toBe("Інший текст 🍩");
+    await handleApprovalUpdate({ callback_query: { id: "q", data: `t:${id}`, message: owner } }, tg, cfg, deps);
+    await handleApprovalUpdate({ message: { ...owner, text: "колись" } }, tg, cfg, deps);
+    expect(calls.at(-1)!.body.text).toContain("Не зрозумів час");
+    await handleApprovalUpdate({ message: { ...owner, text: "02.11 18:30" } }, tg, cfg, deps);
+    expect(social.posts.get(id)!.scheduledAt.toISOString()).toBe("2026-11-02T16:30:00.000Z");
+    expect(social.botState).toBeNull();
+    await handleApprovalUpdate({ message: { chat: { id: 1 }, text: "/start" } }, tg, cfg, deps);
+    expect(calls.at(-1)!.body.text).not.toContain("Привіт");
+  });
+
+  it("reports why an approval failed", async () => {
+    const { tg, deps, social, calls } = bot();
+    const id = await social.addPost(draft({ status: "expired" }));
+    await handleApprovalUpdate({ callback_query: { id: "q", data: `a:${id}`, message: { chat: { id: 555 } } } }, tg, cfg, deps);
+    expect(calls.at(-1)).toMatchObject({ method: "answerCallbackQuery", body: { text: "Час публікації минув — оберіть інший.", show_alert: true } });
+  });
+});
+
+describe("sales summary", () => {
+  it("compares the last week with the four-week average and finds new items, peaks and Glovo", async () => {
+    const now = new Date("2026-11-27T08:00:00Z");
+    const at = (daysAgo: number, hour: number) => String(new Date(now.getTime() - daysAgo * 24 * 3600_000).setUTCHours(hour - 2, 10, 0, 0));
+    const src = {
+      async request<T>(method: string, q: Record<string, string | number> = {}): Promise<T> {
+        if (method === "menu.getCategories") return [{ category_id: "7", category_name: "Пончики" }] as T;
+        if (method === "dash.getProductsSales") {
+          const span = String(q.dateFrom) + String(q.dateTo);
+          if (span === "2026100220261029") return [{ product_id: "1", product_name: "Класичний", category_id: "7", count: "40" }] as T;
+          if (span === "2026103020261126") return [
+            { product_id: "1", product_name: "Класичний", category_id: "7", count: "40", payed_sum: "400000" },
+            { product_id: "2", product_name: "Мандаринка", category_id: "7", count: "30", payed_sum: "270000" },
+          ] as T;
+          if (span === "2026112020261126") return [
+            { product_id: "1", product_name: "Класичний", category_id: "7", count: "4", payed_sum: "40000" },
+            { product_id: "2", product_name: "Мандаринка", category_id: "7", count: "20", payed_sum: "180000" },
+          ] as T;
+          return [{ product_id: "2", product_name: "Мандаринка", category_id: "7", count: "5" }] as T;
+        }
+        if (method === "dash.getTransactions") {
+          if (q.dateFrom !== "20261120") return [] as T;
+          return [
+            { transaction_id: "1", date_close: at(2, 9), payed_sum: "10000", payed_bonus: "0" },
+            { transaction_id: "2", date_close: at(2, 9), payed_sum: "20000", payed_bonus: "1000" },
+            { transaction_id: "3", date_close: at(3, 18), payed_sum: "30000", payed_third_party: "30000" },
+            { transaction_id: "4", date_close: at(3, 18), payed_sum: "99900", print_fiscal: "2" },
+          ] as T;
+        }
+        throw new Error(method);
+      },
+    };
+    const s = await salesSummary(src, now);
+    expect(s.products.map((p) => [p.name, p.week, p.weeklyAvg4, p.trend, p.isNew])).toEqual([
+      ["Мандаринка", 20, 7.5, 1.67, true],
+      ["Класичний", 4, 10, -0.6, false],
+    ]);
+    expect(s.falling).toEqual(["Класичний"]);
+    expect(s.newItems).toEqual(["Мандаринка"]);
+    expect(s.categories).toEqual([{ name: "Пончики", week: 24, weeklyAvg4: 17.5 }]);
+    expect(s.peakHours).toEqual([9, 18]);
+    expect(s.checks).toEqual({ week: 3, fourWeeks: 3 });
+    expect(s.averageCheck.week).toBe(203);
+    expect(s.glovo.week).toBe(1);
   });
 });

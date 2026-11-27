@@ -1,6 +1,8 @@
 import type { AccountApi, PublishApi, ReelsCover } from "./meta.js";
 import { filesOf, PLATFORMS, SMSG, type Accounts, type Platform, type PlatformResult, type SocialAccount, type SocialDevice, type SocialPost, type TeamMember } from "./model.js";
+import { expireOverdue } from "./approval.js";
 import { pushFor, type PushMessage } from "./push.js";
+import type { BotState } from "./telegram.js";
 
 export interface SocialStore {
   getAccounts(): Promise<Accounts>;
@@ -21,6 +23,8 @@ export interface SocialStore {
   /** Transactional read-modify-write of the whole team; errors thrown by `fn` propagate. */
   mutateTeam(fn: (t: TeamMember[]) => TeamMember[]): Promise<TeamMember[]>;
   listDevices(): Promise<SocialDevice[]>;
+  getBotState(): Promise<BotState | null>;
+  setBotState(s: BotState | null): Promise<void>;
   setDevice(token: string, d: SocialDevice | null): Promise<void>;
 }
 
@@ -31,6 +35,11 @@ export interface MediaStore {
   remove(paths: string[]): Promise<void>;
 }
 
+export interface ApprovalNotifier {
+  sync(id: string, p: SocialPost): Promise<void>;
+  ensureWebhook(): Promise<void>;
+}
+
 export interface SocialDeps {
   social: SocialStore;
   media: MediaStore;
@@ -38,6 +47,7 @@ export interface SocialDeps {
   accountApi(p: Platform): AccountApi;
   now(): Date;
   sleep(ms: number): Promise<void>;
+  approval?: ApprovalNotifier;
   log(level: "info" | "warn" | "error", message: string, data: Record<string, unknown>): void;
   /** Tells the team's phones that a post went out or failed; absent when APNs is not set up. */
   push?(m: PushMessage): Promise<void>;
@@ -71,8 +81,13 @@ export function isDue(p: SocialPost, now: Date): boolean {
 
 /** Runs every minute: publishes due posts, one at a time, until the deadline. */
 export async function runSocialTick(deps: SocialDeps, deadline: Date, checkTokens: boolean): Promise<void> {
-  if (checkTokens) await refreshTokens(deps);
-  const due = (await deps.social.listDue(deps.now())).sort((a, b) => a.scheduledAt.getTime() - b.scheduledAt.getTime());
+  if (checkTokens) {
+    await refreshTokens(deps);
+    if (deps.approval) await deps.approval.ensureWebhook().catch((e) => deps.log("warn", "social: approval webhook failed", { error: errText(e) }));
+  }
+  const all = (await deps.social.listDue(deps.now())).sort((a, b) => a.scheduledAt.getTime() - b.scheduledAt.getTime());
+  for (const p of all.filter((x) => x.status === "pending_approval")) await expireOverdue(deps, p.id);
+  const due = all.filter((x) => x.status === "scheduled" || x.status === "publishing");
   for (const p of due) {
     if (deps.now().getTime() + TIMING.postBudgetMs > deadline.getTime()) break;
     const claimed = await deps.social.mutatePost(p.id, (cur) => {

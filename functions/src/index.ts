@@ -19,7 +19,9 @@ import { BucketMediaStore, FirestoreSocialStore } from "./social/firestoreSocial
 import { accountApi, instagramApi, threadsApi } from "./social/meta.js";
 import { runSocialTick, type SocialDeps } from "./social/publisher.js";
 import { ApnsSender, type PushMessage } from "./social/push.js";
+import { salesSummary } from "./social/sales.js";
 import { socialAction as socialActionImpl } from "./social/service.js";
+import { handleApprovalUpdate, TelegramApproval, webhookSecret, type BotConfig } from "./social/telegram.js";
 import { buildPkpass, passImages, passJson, pushUpdates, wwdrPem, type AppleSigner } from "./wallet/apple.js";
 import { handleAppleRequest } from "./wallet/appleWebService.js";
 import { walletConfig } from "./wallet/config.js";
@@ -38,6 +40,7 @@ const STAFF_PIN = defineSecret("STAFF_PIN");
 const SOCIAL_PIN = defineSecret("SOCIAL_PIN");
 /** APNs auth key (.p8, PEM) for Donuts Post pushes; key id and team in .env (APNS_KEY_ID, APNS_TEAM_ID). */
 const APNS_KEY = defineSecret("APNS_KEY");
+const TG_APPROVAL_TOKEN = defineSecret("TG_APPROVAL_TOKEN");
 /** Apple Pass Type ID certificate and its key, PEM (docs/wallet-setup.md). */
 const APPLE_PASS_CERT = defineSecret("APPLE_PASS_CERT");
 const APPLE_PASS_KEY = defineSecret("APPLE_PASS_KEY");
@@ -274,14 +277,20 @@ export const birthdayBonuses = onSchedule(
   },
 );
 
-function socialDeps(apnsKey = ""): SocialDeps {
+function botConfig(token: string): BotConfig | null {
+  const ownerChat = process.env.TG_OWNER_CHAT;
+  if (!token || !ownerChat) return null;
+  return { token, ownerChat, webhookUrl: `https://europe-central2-${process.env.GCLOUD_PROJECT}.cloudfunctions.net/approvalBot` };
+}
+
+function socialDeps(apnsKey = "", tgToken = ""): SocialDeps {
   const bucket = process.env.SOCIAL_BUCKET || `${process.env.GCLOUD_PROJECT}-social`;
   const social = new FirestoreSocialStore(getFirestore());
   const apns =
     apnsKey && process.env.APNS_KEY_ID && process.env.APNS_TEAM_ID
       ? new ApnsSender({ keyPem: apnsKey, keyId: process.env.APNS_KEY_ID, teamId: process.env.APNS_TEAM_ID, topic: "ua.kr.donutsclub.post" }, social, (level, message, data) => logger[level](message, data))
       : undefined;
-  return {
+  const base: SocialDeps = {
     social,
     ...(apns ? { push: (m: PushMessage) => apns.send(m) } : {}),
     media: new BucketMediaStore(getStorage().bucket(bucket)),
@@ -291,21 +300,45 @@ function socialDeps(apnsKey = ""): SocialDeps {
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     log: (level, message, data) => logger[level](message, data),
   };
+  const cfg = botConfig(tgToken);
+  return cfg ? { ...base, approval: new TelegramApproval(cfg, base, fetch) } : base;
 }
 
 /**
  * «Donuts Post» iOS app (docs/social-setup.md): one PIN-protected callable. Native app — no App Check
  * and no browser origins; the PIN with its per-IP lockout is the gate.
  */
-export const socialAction = onCall({ secrets: [SOCIAL_PIN], cors: false, memory: "256MiB", timeoutSeconds: 60 }, (req) =>
-  run("socialAction", () => socialActionImpl(req.data, clientIp(req), SOCIAL_PIN.value(), { ...socialDeps(), store: new FirestoreStore(getFirestore()) })),
+export const socialAction = onCall({ secrets: [SOCIAL_PIN, TG_APPROVAL_TOKEN, POSTER_TOKEN], cors: false, memory: "256MiB", timeoutSeconds: 120 }, (req) =>
+  run("socialAction", () =>
+    socialActionImpl(req.data, clientIp(req), SOCIAL_PIN.value(), {
+      ...socialDeps("", TG_APPROVAL_TOKEN.value()),
+      store: new FirestoreStore(getFirestore()),
+      sales: () => salesSummary(new PosterClient({ token: POSTER_TOKEN.value(), timeoutMs: 25_000, log: (level, message, data) => logger[level](message, data) }), new Date()),
+    }),
+  ),
 );
 
 /** Every minute: publishes due posts to Instagram and Threads; hourly also extends the Meta tokens. */
 export const socialPublisher = onSchedule(
-  { schedule: "* * * * *", timeZone: "Europe/Kyiv", memory: "256MiB", timeoutSeconds: 300, retryCount: 0, maxInstances: 1, secrets: [APNS_KEY] },
+  { schedule: "* * * * *", timeZone: "Europe/Kyiv", memory: "256MiB", timeoutSeconds: 300, retryCount: 0, maxInstances: 1, secrets: [APNS_KEY, TG_APPROVAL_TOKEN] },
   async (event) => {
     const at = new Date(event.scheduleTime);
-    await runSocialTick(socialDeps(APNS_KEY.value()), new Date(Date.now() + 240_000), at.getUTCMinutes() === 7);
+    await runSocialTick(socialDeps(APNS_KEY.value(), TG_APPROVAL_TOKEN.value()), new Date(Date.now() + 240_000), at.getUTCMinutes() === 7);
   },
 );
+
+export const approvalBot = onRequest({ secrets: [TG_APPROVAL_TOKEN], memory: "256MiB", timeoutSeconds: 30, maxInstances: 2 }, async (req, res) => {
+  const token = TG_APPROVAL_TOKEN.value();
+  const cfg = botConfig(token);
+  if (!cfg || req.method !== "POST" || req.get("x-telegram-bot-api-secret-token") !== webhookSecret(token)) {
+    res.status(403).end();
+    return;
+  }
+  const deps = socialDeps("", token);
+  try {
+    await handleApprovalUpdate(req.body, deps.approval as TelegramApproval, cfg, deps);
+  } catch (e) {
+    logger.error("approvalBot failed", { error: String(e) });
+  }
+  res.status(200).end();
+});

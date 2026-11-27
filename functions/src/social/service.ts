@@ -1,11 +1,12 @@
 import { createHmac, randomBytes, randomInt } from "node:crypto";
 import { MSG, UserError } from "../errors.js";
 import { pinGate, samePin, type FeedbackDeps } from "../feedback.js";
+import { APPROVAL, approve, checkWindow, reject } from "./approval.js";
 import { MetaError } from "./meta.js";
-import { checkTexts, filesOf, parsePlatforms, parseTime, PLATFORMS, SMSG, validatePost, type Accounts, type Platform, type PlatformResult, type Role, type SocialPost, type TeamMember } from "./model.js";
+import { AWAITING, checkTexts, filesOf, parsePlatforms, parseTime, PLATFORMS, SMSG, validatePost, type Accounts, type Platform, type PlatformResult, type PostStatus, type Role, type SocialPost, type TeamMember } from "./model.js";
 import type { SocialDeps } from "./publisher.js";
 
-export type SocialActionDeps = SocialDeps & Pick<FeedbackDeps, "store">;
+export type SocialActionDeps = SocialDeps & Pick<FeedbackDeps, "store"> & { sales?: () => Promise<unknown> };
 
 /** What the app sees of a post — no tokens, container ids or bucket paths. */
 export interface PostView {
@@ -23,6 +24,9 @@ export interface PostView {
   publishedAt?: string;
   createdBy?: string;
   editedBy?: string;
+  source?: "planner";
+  reason?: string;
+  approvedBy?: string;
 }
 
 export interface AccountView {
@@ -56,8 +60,13 @@ function view(id: string, p: SocialPost): PostView {
     ...(p.publishedAt ? { publishedAt: p.publishedAt.toISOString() } : {}),
     ...(p.createdBy ? { createdBy: p.createdBy } : {}),
     ...(p.editedBy ? { editedBy: p.editedBy } : {}),
+    ...(p.source ? { source: p.source } : {}),
+    ...(p.reason ? { reason: p.reason } : {}),
+    ...(p.approvedBy ? { approvedBy: p.approvedBy } : {}),
   };
 }
+
+const V1_STATUSES: PostStatus[] = ["scheduled", "publishing", "published", "failed"];
 
 function accountsView(a: Accounts): Partial<Record<Platform, AccountView>> {
   const out: Partial<Record<Platform, AccountView>> = {};
@@ -88,7 +97,7 @@ async function resolve(given: string, ownerPin: string, deps: SocialActionDeps):
   return m ? { id: m.id, name: m.name, role: m.role } : null;
 }
 
-const teamView = (t: TeamMember[]) => t.map((m) => ({ id: m.id, name: m.name, role: m.role, createdAt: m.createdAt.toISOString() }));
+const teamView = (t: TeamMember[], v = 2) => t.filter((m) => v >= 2 || m.role !== "planner").map((m) => ({ id: m.id, name: m.name, role: m.role, createdAt: m.createdAt.toISOString() }));
 
 /** A fresh 6-digit PIN that is neither the owner's nor anyone else's. */
 function newPin(team: TeamMember[], ownerPin: string): { pin: string; hash: string } {
@@ -101,8 +110,10 @@ function newPin(team: TeamMember[], ownerPin: string): { pin: string; hash: stri
 
 const DEVICE_RE = /^[0-9a-f]{64,200}$/;
 
-const ADMIN_ACTIONS = new Set(["connect", "disconnect", "team", "addMember", "removeMember", "resetPin"]);
+const ADMIN_ACTIONS = new Set(["connect", "disconnect", "team", "addMember", "removeMember", "resetPin", "approve", "reject"]);
 const WRITE_ACTIONS = new Set(["upload", "create", "update", "now", "remove"]);
+const PLANNER_ACTIONS = new Set(["login", "upload", "propose", "recent", "sales"]);
+const REF_RE = /^[A-Za-z0-9:_-]{1,80}$/;
 
 const bad = (msg: string) => new UserError("invalid-argument", msg);
 const str = (v: unknown) => (typeof v === "string" && v ? v : null);
@@ -112,6 +123,7 @@ function editable(p: SocialPost | null): SocialPost {
   if (!p) throw new UserError("not-found", SMSG.noPost);
   if (p.status === "publishing") throw new UserError("failed-precondition", SMSG.busy);
   if (p.status === "published") throw new UserError("failed-precondition", SMSG.done);
+  if (p.status === "rejected") throw new UserError("failed-precondition", SMSG.rejected);
   return p;
 }
 
@@ -133,14 +145,16 @@ export async function socialAction(raw: unknown, ip: string, pin: string, deps: 
   const action = String(r.action);
   if (ADMIN_ACTIONS.has(action) && me.role !== "admin") throw new UserError("permission-denied", SMSG.adminOnly);
   if (WRITE_ACTIONS.has(action) && me.role === "viewer") throw new UserError("permission-denied", SMSG.viewerOnly);
+  if (me.role === "planner" ? !PLANNER_ACTIONS.has(action) : action === "propose" || action === "recent" || action === "sales") throw new UserError("permission-denied", SMSG.plannerOnly);
   const now = deps.now();
+  const v = Number(r.v) || 1;
 
   switch (action) {
     case "login":
       return { ok: true, me: { name: me.name, role: me.role }, accounts: accountsView(await deps.social.getAccounts()) };
 
     case "posts": {
-      const list = await deps.social.listPosts(LIST_LIMIT);
+      const list = (await deps.social.listPosts(LIST_LIMIT)).filter((p) => v >= 2 || V1_STATUSES.includes(p.status));
       return { items: list.map((p) => view(p.id, p)), me: { name: me.name, role: me.role }, accounts: accountsView(await deps.social.getAccounts()) };
     }
 
@@ -173,6 +187,54 @@ export async function socialAction(raw: unknown, ip: string, pin: string, deps: 
       return { id };
     }
 
+    case "propose": {
+      const draftId = str(r.draftId) ?? "";
+      if (!/^[0-9a-f]{16}$/.test(draftId)) throw bad(SMSG.badMedia);
+      const input = validatePost(r.post, draftId, now);
+      const reason = typeof r.reason === "string" ? r.reason.replace(/\s+/g, " ").trim() : "";
+      if (!reason || reason.length > APPROVAL.reasonChars) throw bad(SMSG.badReason);
+      const sourceRef = str(r.sourceRef);
+      if (!sourceRef || !REF_RE.test(sourceRef)) throw bad(SMSG.badRef);
+      if (input.scheduledAt.getTime() < now.getTime() + APPROVAL.minLeadMs) throw bad(SMSG.badTime);
+      checkWindow(input.scheduledAt);
+      const accounts = await deps.social.getAccounts();
+      for (const p of input.platforms) if (!accounts[p]) throw new UserError("failed-precondition", SMSG.notConnected(p));
+      for (const m of input.media) if (!(await deps.media.exists(m.path))) throw bad(SMSG.badMedia);
+      const post: SocialPost = { ...input, status: "pending_approval", results: {}, createdAt: now, updatedAt: now, createdBy: me.name, source: "planner", sourceRef, reason };
+      const id = await deps.social.addPost(post);
+      deps.log("info", "social: proposed", { id, kind: input.kind, at: input.scheduledAt.toISOString(), sourceRef });
+      if (deps.approval) await deps.approval.sync(id, post).catch((e) => deps.log("warn", "social: approval card failed", { id, error: String(e) }));
+      return { id };
+    }
+
+    case "recent": {
+      const list = await deps.social.listPosts(LIST_LIMIT);
+      return {
+        items: list.map((p) => ({
+          id: p.id,
+          kind: p.kind,
+          platforms: p.platforms,
+          caption: p.caption.slice(0, 300),
+          scheduledAt: p.scheduledAt.toISOString(),
+          status: p.status,
+          ...(p.source ? { source: p.source } : {}),
+          ...(p.sourceRef ? { sourceRef: p.sourceRef } : {}),
+        })),
+      };
+    }
+
+    case "sales":
+      if (!deps.sales) throw new UserError("failed-precondition", MSG.badAction);
+      return deps.sales();
+
+    case "approve":
+    case "reject": {
+      const id = str(r.id);
+      if (!id) throw new UserError("not-found", SMSG.noPost);
+      const saved = action === "approve" ? await approve(deps, id, me.name) : await reject(deps, id, me.name);
+      return view(id, saved);
+    }
+
     /** Texts, time and (while nothing has gone out yet) platforms. */
     case "update": {
       const id = str(r.id);
@@ -198,12 +260,19 @@ export async function socialAction(raw: unknown, ip: string, pin: string, deps: 
         }
         if (r.scheduledAt !== undefined) {
           next.scheduledAt = parseTime(r.scheduledAt, now);
-          next.status = "scheduled";
-          next.results = resetFailed(next);
+          if (AWAITING.includes(p.status)) {
+            if (next.scheduledAt.getTime() < now.getTime() + APPROVAL.minLeadMs) throw bad(SMSG.badTime);
+            if (p.source === "planner") checkWindow(next.scheduledAt);
+            next.status = "pending_approval";
+          } else {
+            next.status = "scheduled";
+            next.results = resetFailed(next);
+          }
         }
         checkTexts(next.kind, next.platforms, next.caption, next.threadsText);
         return next;
       });
+      if (deps.approval && AWAITING.includes(saved!.status)) await deps.approval.sync(id, saved!).catch((e) => deps.log("warn", "social: approval card failed", { id, error: String(e) }));
       return view(id, saved!);
     }
 
@@ -213,6 +282,7 @@ export async function socialAction(raw: unknown, ip: string, pin: string, deps: 
       if (!id) throw new UserError("not-found", SMSG.noPost);
       const saved = await deps.social.mutatePost(id, (cur) => {
         const p = editable(cur);
+        if (AWAITING.includes(p.status)) throw new UserError("failed-precondition", SMSG.approveFirst);
         return { ...p, scheduledAt: now, status: "scheduled", results: resetFailed(p), updatedAt: now, editedBy: me.name };
       });
       return view(id, saved!);
@@ -222,13 +292,17 @@ export async function socialAction(raw: unknown, ip: string, pin: string, deps: 
       const id = str(r.id);
       if (!id) throw new UserError("not-found", SMSG.noPost);
       let media: string[] = [];
+      let gone: SocialPost | null = null;
       await deps.social.mutatePost(id, (cur) => {
         if (!cur) throw new UserError("not-found", SMSG.noPost);
         if (cur.status === "publishing") throw new UserError("failed-precondition", SMSG.busy);
         media = cur.mediaDeleted ? [] : filesOf(cur);
+        gone = cur;
         return "delete";
       });
       deps.log("info", "social: removed", { id, by: me.name });
+      const removed = gone as SocialPost | null;
+      if (deps.approval && removed?.approval && AWAITING.includes(removed.status)) await deps.approval.sync(id, { ...removed, status: "rejected", editedBy: me.name }).catch(() => undefined);
       if (media.length) await deps.media.remove(media).catch((e) => deps.log("warn", "social: media cleanup failed", { id, error: String(e) }));
       return { ok: true };
     }
@@ -275,14 +349,14 @@ export async function socialAction(raw: unknown, ip: string, pin: string, deps: 
     }
 
     case "team":
-      return { members: teamView(await deps.social.getTeam()) };
+      return { members: teamView(await deps.social.getTeam(), v) };
 
     /** Creates a member with a fresh PIN; the PIN is shown once and only its HMAC is stored. */
     case "addMember": {
       const name = typeof r.name === "string" ? r.name.trim().replace(/\s+/g, " ") : "";
       const role = r.role as Role;
       // Accounts and the team stay with the owner.
-      if (role !== "editor" && role !== "viewer") throw bad(SMSG.badRole);
+      if (role !== "editor" && role !== "viewer" && role !== "planner") throw bad(SMSG.badRole);
       let pinOut = "";
       const team = await deps.social.mutateTeam((t) => {
         const taken = [OWNER.name, ...t.map((m) => m.name)].some((n) => n.toLowerCase() === name.toLowerCase());
@@ -293,7 +367,7 @@ export async function socialAction(raw: unknown, ip: string, pin: string, deps: 
         return [...t, { id: randomBytes(6).toString("hex"), name, role, pinHash: hash, createdAt: now }];
       });
       deps.log("info", "social: member added", { name, role, by: me.name });
-      return { members: teamView(team), pin: pinOut };
+      return { members: teamView(team, v), pin: pinOut };
     }
 
     case "resetPin": {
@@ -307,7 +381,7 @@ export async function socialAction(raw: unknown, ip: string, pin: string, deps: 
         return t.map((x) => (x.id === id ? { ...x, pinHash: hash } : x));
       });
       deps.log("info", "social: member pin reset", { id, by: me.name });
-      return { members: teamView(team), pin: pinOut };
+      return { members: teamView(team, v), pin: pinOut };
     }
 
     case "removeMember": {
@@ -317,7 +391,7 @@ export async function socialAction(raw: unknown, ip: string, pin: string, deps: 
         return t.filter((x) => x.id !== id);
       });
       deps.log("info", "social: member removed", { id, by: me.name });
-      return { members: teamView(team) };
+      return { members: teamView(team, v) };
     }
 
     default:

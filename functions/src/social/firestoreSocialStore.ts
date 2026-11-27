@@ -2,6 +2,7 @@ import { Timestamp, type DocumentData, type Firestore } from "firebase-admin/fir
 import type { getStorage } from "firebase-admin/storage";
 import { PLATFORMS, type Accounts, type Platform, type PlatformResult, type SocialAccount, type SocialDevice, type SocialPost, type TeamMember } from "./model.js";
 import type { MediaStore, SocialStore } from "./publisher.js";
+import type { BotState } from "./telegram.js";
 
 type Bucket = ReturnType<ReturnType<typeof getStorage>["bucket"]>;
 
@@ -29,6 +30,7 @@ function encode(v: unknown): unknown {
 function dueAt(p: SocialPost): Date | undefined {
   if (p.status === "scheduled") return p.scheduledAt;
   if (p.status === "publishing") return p.leaseUntil ?? p.scheduledAt;
+  if (p.status === "pending_approval") return p.scheduledAt;
   return undefined;
 }
 
@@ -67,6 +69,17 @@ function encodePost(p: SocialPost): DocumentData {
 
 export class FirestoreSocialStore implements SocialStore {
   constructor(private readonly db: Firestore) {}
+
+  async getBotState(): Promise<BotState | null> {
+    const s = await this.db.doc("socialConfig/approvalBot").get();
+    const d = s.data();
+    if (!d?.postId) return null;
+    return { mode: d.mode, postId: d.postId, at: toDate(d.at)! };
+  }
+
+  async setBotState(st: BotState | null): Promise<void> {
+    await this.db.doc("socialConfig/approvalBot").set(st ? (encode(st) as DocumentData) : {});
+  }
 
   async getAccounts(): Promise<Accounts> {
     const s = await this.db.doc("socialConfig/accounts").get();

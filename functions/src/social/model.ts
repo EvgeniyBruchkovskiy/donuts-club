@@ -27,7 +27,9 @@ export interface PlatformResult {
   startedAt?: Date;
 }
 
-export type PostStatus = "scheduled" | "publishing" | "published" | "failed";
+export type PostStatus = "scheduled" | "publishing" | "published" | "failed" | "pending_approval" | "rejected" | "expired";
+
+export const AWAITING: PostStatus[] = ["pending_approval", "expired"];
 
 export interface SocialPost {
   kind: PostKind;
@@ -54,6 +56,11 @@ export interface SocialPost {
   /** Team member names: who scheduled the post and who last changed it. */
   createdBy?: string;
   editedBy?: string;
+  source?: "planner";
+  sourceRef?: string;
+  reason?: string;
+  approvedBy?: string;
+  approval?: { chatId: string; messageId: number; photo?: boolean };
 }
 
 /** A phone that gets a push when a post goes out or fails. */
@@ -66,9 +73,9 @@ export interface SocialDevice {
   updatedAt: Date;
 }
 
-/** admin: everything incl. accounts and team; editor: posts; viewer: only looks. */
-export type Role = "admin" | "editor" | "viewer";
-export const ROLES: Role[] = ["admin", "editor", "viewer"];
+/** admin: everything incl. accounts and team; editor: posts; viewer: only looks; planner: only proposes drafts. */
+export type Role = "admin" | "editor" | "viewer" | "planner";
+export const ROLES: Role[] = ["admin", "editor", "viewer", "planner"];
 
 export interface TeamMember {
   id: string;
@@ -132,9 +139,22 @@ export const SMSG = {
   adminOnly: "Це може лише власник.",
   viewerOnly: "У вас доступ лише на перегляд.",
   badMemberName: "Вкажіть ім'я (до 40 символів), яке ще не зайняте.",
-  badRole: "Оберіть роль: редактор або перегляд.",
+  badRole: "Оберіть роль: редактор, перегляд або планувальник.",
   noMember: "Учасника не знайдено — оновіть список.",
   teamFull: "У команді вже 30 людей.",
+  plannerOnly: "Цей доступ лише пропонує чернетки.",
+  approveFirst: "Спершу схваліть чернетку.",
+  storyText: "У сторіс немає підпису — текст вшивається у відео.",
+  notAwaiting: "Ця публікація не чекає схвалення.",
+  rejected: "Чернетку відхилено.",
+  pastApprove: "Час публікації минув — оберіть інший.",
+  badReason: "Поясніть вибір коротше (до 500 символів).",
+  badRef: "Невідоме джерело відео.",
+  window: "Публікуємо лише з 08:00 до 22:00 за Києвом.",
+  dayReels: "У цей день уже є Reels — оберіть інший день.",
+  dayStories: "У цей день уже 4 сторіс — оберіть інший день.",
+  dayPosts: "У цей день уже 6 публікацій — оберіть інший день.",
+  gap: "Між публікаціями має бути щонайменше 30 хвилин.",
 } as const;
 
 const KINDS: PostKind[] = ["image", "carousel", "video", "story", "text"];
