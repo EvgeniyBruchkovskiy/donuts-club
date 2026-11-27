@@ -280,13 +280,14 @@ describe("runSocialTick", () => {
 
   it("keeps polling a video Meta is still processing across ticks", async () => {
     const { social, meta, tick, advance } = setup();
-    meta.instagram.readyAfter = 15; // one tick polls ~10 times
+    meta.instagram.readyAfter = 2; // a tick checks twice at most, Meta asks for about once a minute
     const id = await social.addPost(post({ kind: "video", platforms: ["instagram"], media: [{ path: `social/${DRAFT}/0.mp4`, kind: "video" }] }));
     await tick();
     let p = social.posts.get(id)!;
     expect(p.status).toBe("publishing");
     expect(p.results.instagram?.state).toBe("processing");
     expect(meta.instagram.calls.filter((c) => c.startsWith("single"))).toHaveLength(1);
+    expect([...meta.instagram.checks.values()]).toEqual([2]);
 
     advance(MIN);
     await tick();

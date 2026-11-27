@@ -48,7 +48,11 @@ export const TIMING = {
   leaseMs: 3 * 60_000,
   /** How long one tick keeps polling a post whose media Meta is still processing. */
   postBudgetMs: 50_000,
-  pollMs: 5_000,
+  /**
+   * Meta asks to check a container's status about once a minute. A fresh photo is usually ready within
+   * seconds, so a tick looks once more after this pause; after that the next tick (a minute later) checks.
+   */
+  recheckMs: 15_000,
   /** Meta processing longer than this fails the platform. */
   maxProcessMs: 30 * 60_000,
   /** Meta downloads the media while creating the container; the link only has to live that long. */
@@ -89,7 +93,7 @@ async function processPost(id: string, claimed: SocialPost, deps: SocialDeps): P
     await deps.social.savePost(id, post);
   };
 
-  for (;;) {
+  for (let waits = 0; ; ) {
     let waiting = false;
     for (const platform of post.platforms) {
       const r = post.results[platform] ?? { state: "pending" };
@@ -111,7 +115,9 @@ async function processPost(id: string, claimed: SocialPost, deps: SocialDeps): P
     }
     if (post.platforms.every((p) => final(post.results[p]))) break;
     if (deps.now().getTime() - started > TIMING.postBudgetMs) break;
-    if (waiting) await deps.sleep(TIMING.pollMs);
+    if (!waiting) waits = 0; // a new container (e.g. a carousel after its items) gets its own re-check
+    else if (++waits > 1) break;
+    else await deps.sleep(TIMING.recheckMs);
   }
 
   const now = deps.now();
@@ -168,11 +174,14 @@ async function step(
       for (let i = 0; i < post.media.length; i++) children.push(await api.carouselItem(await withUrl(i)));
       return { result: { state: "processing", startedAt, children } };
     }
+    // Check every item in one pass, so each container is looked at the same few times a minute.
+    let pending = false;
     for (const c of r.children) {
       const s = await api.status(c);
       if (s.code === "error") return fail(s.message);
-      if (s.code === "wait") return { result: { ...r, startedAt }, wait: true };
+      if (s.code === "wait") pending = true;
     }
+    if (pending) return { result: { ...r, startedAt }, wait: true };
     return { result: { ...r, state: "processing", startedAt, containerId: await api.carousel(r.children, text) } };
   }
 
