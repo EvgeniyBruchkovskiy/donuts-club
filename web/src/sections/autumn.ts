@@ -2,7 +2,7 @@ import autumn from "../data/autumn.json";
 import type { AutumnItem, AutumnTab } from "../data/types";
 import { imgAttrs } from "../lib/img";
 
-// Осіннє меню — редагуй src/data/autumn.json (вкладки й позиції).
+// Сезонне меню — редагуй src/data/autumn.json (вкладки й позиції).
 const AUTUMN = autumn as AutumnTab[];
 
 function card(m: AutumnItem, i: number): string {
