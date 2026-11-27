@@ -3,16 +3,17 @@
   "private": true,
   "workspaces": [
     "web",
-    "functions"
+    "functions",
+    "planner"
   ],
   "scripts": {
     "dev": "npm run dev -w web",
     "build": "npm run build -w web",
-    "typecheck": "npm run typecheck -w web && npm run typecheck -w functions",
+    "typecheck": "npm run typecheck -w web && npm run typecheck -w functions && npm run typecheck -w planner",
     "shots": "playwright test e2e/screenshots.spec.ts",
     "shots:compare": "node e2e/compare.mjs",
-    "test": "npm test -w web && npm test -w functions",
-    "lint": "npm run lint -w web && npm run lint -w functions",
+    "test": "npm test -w web && npm test -w functions && npm test -w planner",
+    "lint": "npm run lint -w web && npm run lint -w functions && npm run lint -w planner",
     "check": "npm run lint && npm run typecheck && npm test"
   },
   "devDependencies": {

@@ -18,3 +18,4 @@ playwright-report/
 xcuserdata/
 *.xcuserstate
 ios/**/build/
+planner/lib/
