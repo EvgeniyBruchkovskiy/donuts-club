@@ -37,6 +37,12 @@ enum DemoData {
                  results: ["threads": PlatformResult(state: .failed, permalink: nil, error: "The user has not accepted the invite to test the app.")]),
             post("6", .image, [.instagram, .threads], "Ранкова кава і пончик — найкращий початок дня", at(-1, 9), .published,
                  results: ["instagram": ok, "threads": ok]),
+            {
+                var p = post("7", .video, [.instagram, .threads], "Мандаринка вже тут 🍊 Хрустка глазур і цитрусовий крем — заходьте на Гоголя, 80ж", at(1, 18, 30), .pendingApproval)
+                p.createdBy = "Планувальник"
+                p.reason = "Мандаринка за тиждень +40% до середнього — показуємо новинку новим людям у пікову годину."
+                return p
+            }(),
         ]
     }
 }

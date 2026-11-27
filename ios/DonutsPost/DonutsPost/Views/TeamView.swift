@@ -103,7 +103,7 @@ private struct AddMemberView: View {
                 }
                 Section {
                     Picker("Роль", selection: $role) {
-                        ForEach([Role.editor, .viewer]) { r in
+                        ForEach([Role.editor, .viewer, .planner]) { r in
                             VStack(alignment: .leading) {
                                 Text(r.title)
                                 Text(r.hint).font(.caption).foregroundStyle(.secondary)

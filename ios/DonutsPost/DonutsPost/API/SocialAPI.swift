@@ -37,6 +37,7 @@ struct SocialAPI {
         var data = params
         data["action"] = action
         data["pin"] = pin
+        data["v"] = 2
         var req = URLRequest(url: Self.endpoint, timeoutInterval: 60)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -89,6 +90,10 @@ struct SocialAPI {
     }
 
     func publishNow(id: String) async throws -> Post { try await call("now", ["id": id]) }
+
+    func approve(id: String) async throws -> Post { try await call("approve", ["id": id]) }
+
+    func reject(id: String) async throws -> Post { try await call("reject", ["id": id]) }
 
     func remove(id: String) async throws { _ = try await call("remove", ["id": id], as: OK.self) }
 

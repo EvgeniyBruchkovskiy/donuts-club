@@ -60,6 +60,84 @@ struct QueueView: View {
     }
 }
 
+struct ApprovalView: View {
+    @Environment(AppModel.self) private var model
+    @State private var error: String?
+    @State private var busy: String?
+
+    var body: some View {
+        List {
+            if let error {
+                Section { Text(error).foregroundStyle(.red).font(.footnote) }
+            }
+            ForEach(days(model.awaiting), id: \.0) { day, posts in
+                Section(dayTitle(day)) {
+                    ForEach(posts) { post in
+                        VStack(alignment: .leading, spacing: 10) {
+                            NavigationLink(value: post) { PostRow(post: post) }
+                            if let reason = post.reason {
+                                Label(reason, systemImage: "lightbulb")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                            if model.me?.isAdmin == true {
+                                HStack(spacing: 10) {
+                                    Button {
+                                        act(post) { try await model.approve(post) }
+                                    } label: {
+                                        Label("Схвалити", systemImage: "checkmark")
+                                            .frame(maxWidth: .infinity)
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .disabled(post.status == .expired)
+                                    Button(role: .destructive) {
+                                        act(post) { try await model.reject(post) }
+                                    } label: {
+                                        Label("Відхилити", systemImage: "xmark")
+                                            .frame(maxWidth: .infinity)
+                                    }
+                                    .buttonStyle(.bordered)
+                                }
+                                .buttonBorderShape(.capsule)
+                                .disabled(busy != nil)
+                                if post.status == .expired {
+                                    Text("Час минув — відкрийте пост і оберіть інший час.")
+                                        .font(.caption)
+                                        .foregroundStyle(.orange)
+                                }
+                            }
+                        }
+                        .padding(.vertical, 4)
+                        .overlay { if busy == post.id { ProgressView() } }
+                    }
+                }
+            }
+        }
+        .overlay {
+            if model.awaiting.isEmpty, !model.loading {
+                ContentUnavailableView {
+                    Label("Нічого не чекає", systemImage: "checkmark.seal")
+                } description: {
+                    Text("Тут з'являтимуться чернетки, які підготував планувальник. Без схвалення вони не вийдуть.")
+                }
+            }
+        }
+        .navigationTitle("Схвалення")
+        .navigationDestination(for: Post.self) { PostDetailView(postId: $0.id) }
+        .refreshable { await model.refresh() }
+        .safeAreaInset(edge: .bottom) { ErrorBanner() }
+    }
+
+    private func act(_ post: Post, _ work: @escaping () async throws -> Void) {
+        busy = post.id
+        error = nil
+        Task {
+            do { try await work() } catch { self.error = error.localizedDescription }
+            busy = nil
+        }
+    }
+}
+
 struct HistoryView: View {
     @Environment(AppModel.self) private var model
 
@@ -212,7 +290,13 @@ struct StatusChip: View {
             Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.red)
         case .published:
             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-        case .scheduled:
+        case .pendingApproval:
+            Image(systemName: "hourglass").foregroundStyle(.orange)
+        case .expired:
+            Image(systemName: "clock.badge.exclamationmark").foregroundStyle(.orange)
+        case .rejected:
+            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+        case .scheduled, .unknown:
             EmptyView()
         }
     }

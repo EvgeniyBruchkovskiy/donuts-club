@@ -27,12 +27,21 @@ struct PostDetailView: View {
                             if let by = post.createdBy {
                                 Label("Заплановано: \(by)", systemImage: "person").font(.caption).foregroundStyle(.secondary)
                             }
+                            if let by = post.approvedBy {
+                                Label("Схвалено: \(by)", systemImage: "checkmark.seal").font(.caption).foregroundStyle(.secondary)
+                            }
                             if let by = post.editedBy {
                                 Label("Востаннє змінено: \(by)", systemImage: "pencil").font(.caption).foregroundStyle(.secondary)
                             }
                         }
                     }
                     .padding(.vertical, 4)
+                }
+
+                if let reason = post.reason {
+                    Section("Чому цей пост") {
+                        Label(reason, systemImage: "lightbulb").font(.subheadline)
+                    }
                 }
 
                 if post.kind.hasCaption {
@@ -56,12 +65,31 @@ struct PostDetailView: View {
                     Section { Text(error).foregroundStyle(.red).font(.footnote) }
                 }
 
-                if post.isEditable, canEdit {
+                if post.status.awaitsApproval, model.me?.isAdmin == true {
                     Section {
                         Button {
-                            run { try await model.publishNow(post) }
+                            run { try await model.approve(post) }
                         } label: {
-                            Label(post.status == .failed ? "Повторити зараз" : "Опублікувати зараз", systemImage: "paperplane.fill")
+                            Label("Схвалити", systemImage: "checkmark.circle.fill")
+                        }
+                        .disabled(post.status == .expired)
+                        Button(role: .destructive) {
+                            run { try await model.reject(post) }
+                        } label: {
+                            Label("Відхилити", systemImage: "xmark.circle")
+                        }
+                    } footer: {
+                        Text(post.status == .expired ? "Час минув — спершу оберіть інший час." : "Без схвалення публікація не вийде.")
+                    }
+                }
+                if post.isEditable, canEdit {
+                    Section {
+                        if !post.status.awaitsApproval {
+                            Button {
+                                run { try await model.publishNow(post) }
+                            } label: {
+                                Label(post.status == .failed ? "Повторити зараз" : "Опублікувати зараз", systemImage: "paperplane.fill")
+                            }
                         }
                         Button { editing = true } label: { Label("Змінити текст і час", systemImage: "pencil") }
                     }
@@ -103,6 +131,10 @@ struct PostDetailView: View {
         case .publishing: "Публікується… Meta обробляє медіа"
         case .published: "Опубліковано"
         case .failed: "Не вийшло — дивіться причину нижче"
+        case .pendingApproval: "Чекає схвалення власника"
+        case .expired: "Час минув без схвалення"
+        case .rejected: "Відхилено"
+        case .unknown: "Оновіть застосунок"
         }
     }
 

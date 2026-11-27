@@ -63,6 +63,16 @@ enum PostKind: String, Codable, CaseIterable, Identifiable {
 
 enum PostStatus: String, Codable {
     case scheduled, publishing, published, failed
+    case pendingApproval = "pending_approval"
+    case rejected, expired
+    case unknown
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = PostStatus(rawValue: raw) ?? .unknown
+    }
+
+    var awaitsApproval: Bool { self == .pendingApproval || self == .expired }
 }
 
 struct PlatformResult: Codable, Hashable {
@@ -87,22 +97,26 @@ struct Post: Codable, Identifiable, Hashable {
     let publishedAt: Date?
     var createdBy: String? = nil
     var editedBy: String? = nil
+    var source: String? = nil
+    var reason: String? = nil
+    var approvedBy: String? = nil
 
     func result(_ p: Platform) -> PlatformResult? { results[p.rawValue] }
 
     var thumbData: Data? { thumb.flatMap { Data(base64Encoded: $0) } }
 
-    var isEditable: Bool { status == .scheduled || status == .failed }
+    var isEditable: Bool { status == .scheduled || status == .failed || status.awaitsApproval }
 }
 
 enum Role: String, Codable, CaseIterable, Identifiable {
-    case admin, editor, viewer
+    case admin, editor, viewer, planner
     var id: String { rawValue }
     var title: String {
         switch self {
         case .admin: "Власник"
         case .editor: "Редактор"
         case .viewer: "Перегляд"
+        case .planner: "Планувальник"
         }
     }
     var hint: String {
@@ -110,6 +124,7 @@ enum Role: String, Codable, CaseIterable, Identifiable {
         case .admin: "Усе, включно з акаунтами і командою"
         case .editor: "Створює, змінює і видаляє публікації"
         case .viewer: "Лише бачить чергу й історію"
+        case .planner: "Лише пропонує чернетки — публікує тільки після вашого схвалення"
         }
     }
 }

@@ -12,6 +12,14 @@ struct RootView: View {
             }
             .tabItem { Label("Заплановані", systemImage: "calendar") }
 
+            if model.me?.isAdmin == true || !model.awaiting.isEmpty {
+                NavigationStack {
+                    ApprovalView()
+                }
+                .tabItem { Label("Схвалення", systemImage: "checkmark.circle") }
+                .badge(model.awaiting.filter { $0.status == .pendingApproval }.count)
+            }
+
             NavigationStack {
                 HistoryView()
             }

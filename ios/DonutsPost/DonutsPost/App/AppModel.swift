@@ -142,7 +142,8 @@ final class AppModel {
 
     private var api: SocialAPI? { pin.map { SocialAPI(pin: $0) } }
 
-    var upcoming: [Post] { posts.filter { $0.status != .published }.sorted { $0.scheduledAt < $1.scheduledAt } }
+    var upcoming: [Post] { posts.filter { $0.status == .scheduled || $0.status == .publishing || $0.status == .failed }.sorted { $0.scheduledAt < $1.scheduledAt } }
+    var awaiting: [Post] { posts.filter { $0.status.awaitsApproval }.sorted { $0.scheduledAt < $1.scheduledAt } }
     var published: [Post] { posts.filter { $0.status == .published }.sorted { ($0.publishedAt ?? $0.scheduledAt) > ($1.publishedAt ?? $1.scheduledAt) } }
 
     func login(_ pin: String) async throws {
@@ -263,6 +264,16 @@ final class AppModel {
     func publishNow(_ post: Post) async throws {
         guard let api else { return }
         replace(try await api.publishNow(id: post.id))
+    }
+
+    func approve(_ post: Post) async throws {
+        guard let api else { return }
+        replace(try await api.approve(id: post.id))
+    }
+
+    func reject(_ post: Post) async throws {
+        guard let api else { return }
+        replace(try await api.reject(id: post.id))
     }
 
     func remove(_ post: Post) async throws {
