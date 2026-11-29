@@ -1,4 +1,16 @@
-import type { CreateClientInput, PosterApi, PosterClientRecord, PosterTransaction, PosterTransactionProduct } from "./types.js";
+import type {
+  CreateClientInput,
+  CreateIncomingOrderInput,
+  IncomingOrderRecord,
+  PosterApi,
+  PosterCategoryRecord,
+  PosterClientRecord,
+  PosterMenuApi,
+  PosterProductRecord,
+  PosterSpotRecord,
+  PosterTransaction,
+  PosterTransactionProduct,
+} from "./types.js";
 
 const BASE_URL = "https://joinposter.com/api";
 
@@ -30,7 +42,7 @@ export interface PosterClientOptions {
  * Thin Poster Web API wrapper. Logs carry only the method name, status and timing —
  * never the URL (it contains the token and the phone) nor response bodies.
  */
-export class PosterClient implements PosterApi {
+export class PosterClient implements PosterApi, PosterMenuApi {
   private readonly fetchImpl: typeof fetch;
   private readonly timeoutMs: number;
   private readonly retries: number;
@@ -137,6 +149,32 @@ export class PosterClient implements PosterApi {
 
   async getTransactionProducts(transactionId: string): Promise<PosterTransactionProduct[]> {
     return (await this.request<PosterTransactionProduct[]>("dash.getTransactionProducts", { transaction_id: transactionId })) ?? [];
+  }
+
+  async getCategories(): Promise<PosterCategoryRecord[]> {
+    return (await this.request<PosterCategoryRecord[]>("menu.getCategories")) ?? [];
+  }
+
+  async getProducts(): Promise<PosterProductRecord[]> {
+    return (await this.request<PosterProductRecord[]>("menu.getProducts")) ?? [];
+  }
+
+  async getSpots(): Promise<PosterSpotRecord[]> {
+    return (await this.request<PosterSpotRecord[]>("spots.getSpots")) ?? [];
+  }
+
+  /** Never retried (a POST): a lost response must be reconciled by the caller, not re-sent blindly. */
+  async createIncomingOrder(input: CreateIncomingOrderInput): Promise<IncomingOrderRecord> {
+    return this.request<IncomingOrderRecord>("incomingOrders.createIncomingOrder", {}, input);
+  }
+
+  async getIncomingOrder(id: number): Promise<IncomingOrderRecord | null> {
+    try {
+      return (await this.request<IncomingOrderRecord>("incomingOrders.getIncomingOrder", { incoming_order_id: id })) ?? null;
+    } catch (err) {
+      if (err instanceof PosterError && err.code === 404) return null;
+      throw err;
+    }
   }
 }
 

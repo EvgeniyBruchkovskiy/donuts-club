@@ -76,3 +76,114 @@ export interface PosterApi {
   getTransactions(dateFrom: string, dateTo: string): Promise<PosterTransaction[]>;
   getTransactionProducts(transactionId: string): Promise<PosterTransactionProduct[]>;
 }
+
+// ---------- Menu, spots, online orders (dev.joinposter.com docs, ru/web/menu, access, incomingOrders) ----------
+
+export interface PosterCategoryRecord {
+  category_id: string;
+  category_name: string;
+  category_photo?: string | null;
+  category_photo_origin?: string | null;
+  parent_category: string;
+  category_hidden: string;
+  sort_order?: string;
+  visible?: { spot_id: string | number; visible: string | number }[];
+}
+
+export interface PosterProductSpot {
+  spot_id: string | number;
+  /** Kopecks. */
+  price: string | number;
+  /** "0" hidden in this spot, "1" visible. */
+  visible: string | number;
+}
+
+/** A tech-card modification: `price` is in hryvnias here, not kopecks. */
+export interface PosterDishModification {
+  dish_modification_id: string | number;
+  name: string;
+  price: string | number;
+  photo_orig?: string | null;
+  photo_large?: string | null;
+  photo_small?: string | null;
+}
+
+export interface PosterDishModificationGroup {
+  dish_modification_group_id: string | number;
+  name: string;
+  num_min: string | number;
+  num_max: string | number;
+  is_deleted?: string | number;
+  modifications?: PosterDishModification[];
+}
+
+/** A product modificator (a sized/flavoured variant of a plain product), ordered by `modificator_id`. */
+export interface PosterProductModificator {
+  modificator_id: string | number;
+  modificator_name: string;
+  spots?: PosterProductSpot[];
+}
+
+export interface PosterProductRecord {
+  product_id: string;
+  product_name: string;
+  menu_category_id: string;
+  category_name?: string;
+  /** "0" visible, "1" hidden everywhere. */
+  hidden: string;
+  /** "1" semi-finished, "2" tech card, "3" product. */
+  type: string;
+  photo?: string | null;
+  photo_origin?: string | null;
+  sort_order?: string;
+  weight_flag?: string;
+  unit?: string;
+  spots?: PosterProductSpot[];
+  group_modifications?: PosterDishModificationGroup[];
+  modifications?: PosterProductModificator[];
+}
+
+/** spots.getSpots (not access.getSpots, whose fields are spot_name/spot_adress). */
+export interface PosterSpotRecord {
+  spot_id: string | number;
+  name: string;
+  address?: string;
+}
+
+export interface IncomingOrderProduct {
+  product_id: number;
+  count: number;
+  modificator_id?: number;
+  /** JSON string of `[{ m: dish_modification_id, a: amount }]`. */
+  modification?: string;
+}
+
+export interface CreateIncomingOrderInput {
+  spot_id: number;
+  phone?: string;
+  client_id?: number;
+  first_name?: string;
+  comment?: string;
+  products: IncomingOrderProduct[];
+  /** Only when paid online: type 1, sum in kopecks. */
+  payment?: { type: 1; sum: number; currency: "UAH" };
+}
+
+export interface IncomingOrderRecord {
+  incoming_order_id: string | number;
+  spot_id: string | number;
+  /** 0 new, 1 accepted, 7 rejected. */
+  status: string | number;
+  transaction_id: string | number | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+/** Menu, spots and online orders — what the QR menu needs from Poster. */
+export interface PosterMenuApi {
+  getCategories(): Promise<PosterCategoryRecord[]>;
+  getProducts(): Promise<PosterProductRecord[]>;
+  getSpots(): Promise<PosterSpotRecord[]>;
+  createIncomingOrder(input: CreateIncomingOrderInput): Promise<IncomingOrderRecord>;
+  getIncomingOrder(id: number): Promise<IncomingOrderRecord | null>;
+}

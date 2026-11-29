@@ -85,4 +85,26 @@ describe("PosterClient", () => {
   it("refuses an empty token", () => {
     expect(() => new PosterClient({ token: "" })).toThrow();
   });
+
+  it("reads the menu with the documented method names", async () => {
+    const { pc, fetchImpl } = make([json({ response: [] }), json({ response: [] }), json({ response: [] })]);
+    await pc.getCategories();
+    await pc.getProducts();
+    await pc.getSpots();
+    const methods = fetchImpl.mock.calls.map((c) => new URL((c as unknown[])[0] as string).pathname);
+    expect(methods).toEqual(["/api/menu.getCategories", "/api/menu.getProducts", "/api/spots.getSpots"]);
+  });
+
+  it("posts an online order once, never retrying", async () => {
+    const { pc, fetchImpl } = make([json({}, 503)]);
+    await expect(pc.createIncomingOrder({ spot_id: 1, phone: "+380991234567", products: [{ product_id: 1, count: 1 }] })).rejects.toMatchObject({ code: "http_503" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(new URL((fetchImpl.mock.calls[0] as unknown[])[0] as string).pathname).toBe("/api/incomingOrders.createIncomingOrder");
+  });
+
+  it("reads an online order by id", async () => {
+    const { pc, fetchImpl } = make([json({ response: { incoming_order_id: 5, spot_id: 1, status: 1, transaction_id: 77 } })]);
+    await expect(pc.getIncomingOrder(5)).resolves.toMatchObject({ status: 1, transaction_id: 77 });
+    expect(new URL((fetchImpl.mock.calls[0] as unknown[])[0] as string).searchParams.get("incoming_order_id")).toBe("5");
+  });
 });

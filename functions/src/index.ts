@@ -4,6 +4,7 @@ import { getStorage } from "firebase-admin/storage";
 import { setGlobalOptions } from "firebase-functions/v2";
 import { HttpsError, onCall, onRequest, type CallableRequest } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
+import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import * as logger from "firebase-functions/logger";
 import { defineSecret } from "firebase-functions/params";
 import { MSG, UserError } from "./errors.js";
@@ -15,6 +16,13 @@ import { runBirthdayBonuses } from "./bonus/birthday.js";
 import { gameClaim as gameClaimImpl, gameStart as gameStartImpl } from "./bonus/game.js";
 import { ipKey, publicReviews as publicReviewsImpl, staffAction as staffActionImpl, submitFeedback as submitFeedbackImpl, type FeedbackDeps } from "./feedback.js";
 import { registerMe as registerMeImpl } from "./register.js";
+import { handleApi } from "./api/router.js";
+import { qrConfig } from "./menu/config.js";
+import { FirestoreMenuStore } from "./menu/firestoreMenuStore.js";
+import { shouldScheduledSync, syncMenu, syncMenuWhenFree, type SyncDeps } from "./menu/sync.js";
+import { processPosterEvent } from "./poster/events.js";
+import { FirestoreEventStore } from "./poster/firestoreEventStore.js";
+import type { PosterWebhook } from "./poster/webhook.js";
 import { BucketMediaStore, FirestoreSocialStore } from "./social/firestoreSocialStore.js";
 import { accountApi, instagramApi, threadsApi } from "./social/meta.js";
 import { runSocialTick, type SocialDeps } from "./social/publisher.js";
@@ -46,6 +54,8 @@ const APPLE_PASS_CERT = defineSecret("APPLE_PASS_CERT");
 const APPLE_PASS_KEY = defineSecret("APPLE_PASS_KEY");
 /** Google Wallet service account JSON key. */
 const GOOGLE_WALLET_KEY = defineSecret("GOOGLE_WALLET_KEY");
+/** Secret of the Poster developer app that sends webhooks (README → «Вебхуки Poster»). */
+const POSTER_APP_SECRET = defineSecret("POSTER_APP_SECRET");
 const WALLET_SECRETS = [APPLE_PASS_CERT, APPLE_PASS_KEY, GOOGLE_WALLET_KEY];
 const isEmulator = process.env.FUNCTIONS_EMULATOR === "true";
 
@@ -342,3 +352,66 @@ export const approvalBot = onRequest({ secrets: [TG_APPROVAL_TOKEN], memory: "25
   }
   res.status(200).end();
 });
+
+// ---------- QR menu ----------
+
+const logFn = (level: "info" | "warn" | "error", message: string, data: Record<string, unknown>) => logger[level](message, data);
+
+function syncDeps(): SyncDeps {
+  return {
+    poster: new PosterClient({ token: POSTER_TOKEN.value(), timeoutMs: 20_000, log: logFn }),
+    menu: new FirestoreMenuStore(getFirestore()),
+    now: () => new Date(),
+    photoHost: qrConfig().photoHost,
+    log: logFn,
+  };
+}
+
+/** The QR menu's HTTP API behind Hosting rewrites (/api/poster/webhook; menu, orders and admin to follow). */
+export const qrApi = onRequest({ secrets: [POSTER_TOKEN, POSTER_APP_SECRET], memory: "256MiB", timeoutSeconds: 30, maxInstances: 5 }, async (req, res) => {
+  try {
+    const out = await handleApi(
+      {
+        method: req.method,
+        path: req.path,
+        query: Object.fromEntries(Object.entries(req.query).map(([k, v]) => [k, typeof v === "string" ? v : undefined])),
+        headers: Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v])),
+        body: req.body,
+      },
+      { events: new FirestoreEventStore(getFirestore()), posterAppSecret: POSTER_APP_SECRET.value(), now: () => new Date(), log: logFn },
+    );
+    res.status(out.status).set(out.headers ?? {});
+    if (out.body === undefined) res.end();
+    else res.json(out.body);
+  } catch (err) {
+    logger.error("qrApi: unexpected", { path: req.path, error: err instanceof Error ? err.name : "unknown" });
+    res.status(500).json({ error: "internal" });
+  }
+});
+
+/** A journaled Poster webhook: menu objects resync the menu cache; order objects go to the orders module. */
+export const posterEvent = onDocumentCreated(
+  { document: "posterEvents/{key}", secrets: [POSTER_TOKEN], memory: "256MiB", timeoutSeconds: 60, retry: false },
+  async (event) => {
+    const d = event.data?.data();
+    if (!d) return;
+    const hook: PosterWebhook = { account: d.account, object: d.object, objectId: d.objectId, action: d.action, time: d.time, ...(d.data !== undefined ? { data: d.data } : {}) };
+    await processPosterEvent(event.params.key, hook, {
+      events: new FirestoreEventStore(getFirestore()),
+      syncMenu: () => syncMenuWhenFree(syncDeps()),
+      now: () => new Date(),
+      log: logFn,
+    });
+  },
+);
+
+/** Every 5 minutes while the café is open: resync the menu (in webhook mode only as a 6-hour safety net). */
+export const menuSync = onSchedule(
+  { schedule: "*/5 7-21 * * *", timeZone: "Europe/Kyiv", secrets: [POSTER_TOKEN], memory: "256MiB", timeoutSeconds: 120, retryCount: 0, maxInstances: 1 },
+  async () => {
+    const d = syncDeps();
+    const index = await d.menu.getSyncIndex();
+    if (!shouldScheduledSync(qrConfig().syncMode, index.lastSyncAt, d.now())) return;
+    await syncMenu(d);
+  },
+);

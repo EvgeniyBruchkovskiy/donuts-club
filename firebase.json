@@ -15,6 +15,13 @@
           "functionId": "publicReviews",
           "region": "europe-central2"
         }
+      },
+      {
+        "source": "/api/poster/**",
+        "function": {
+          "functionId": "qrApi",
+          "region": "europe-central2"
+        }
       }
     ],
     "headers": [
@@ -46,7 +53,7 @@
         ]
       },
       {
-        "source": "/api/**",
+        "source": "/api/reviews",
         "headers": [
           {
             "key": "Cache-Control",
