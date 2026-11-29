@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { handleApi, type ApiDeps } from "../src/api/router.js";
 import { processPosterEvent } from "../src/poster/events.js";
 import { parseWebhook, verifyWebhook, webhookKey, webhookSignature } from "../src/poster/webhook.js";
 import { MemoryEventStore } from "./menuFakes.js";
+import { harness } from "./qrHarness.js";
 
 const SECRET = "fe2bc8e865d8fc2236968ee53c3b2bd5";
 const md5 = (s: string) => createHash("md5").update(s).digest("hex");
@@ -52,35 +52,33 @@ describe("Poster webhook signature", () => {
 });
 
 describe("POST /api/poster/webhook", () => {
-  function deps(): ApiDeps & { events: MemoryEventStore } {
-    return { events: new MemoryEventStore(), posterAppSecret: SECRET, now: () => new Date("2026-11-30T09:00:00Z"), log: () => {} };
-  }
-  const req = (body: unknown, method = "POST") => ({ method, path: "/api/poster/webhook", query: {}, headers: {}, body });
+  const post = (h: ReturnType<typeof harness>, body: unknown, method = "POST") => h.call(method, "/api/poster/webhook", { body });
 
   it("journals a valid hook once and acknowledges retries", async () => {
-    const d = deps();
-    const first = await handleApi(req(signed(base)), d);
-    const retry = await handleApi(req(signed(base)), d);
+    const h = harness();
+    const first = await post(h, signed(base));
+    const retry = await post(h, signed(base));
     expect(first).toMatchObject({ status: 200, body: { status: "accept" } });
     expect(retry.status).toBe(200);
-    expect(d.events.events.size).toBe(1);
+    expect(h.deps.events.events.size).toBe(1);
   });
 
   it("answers 403 to a forged hook and 400 to garbage", async () => {
-    const d = deps();
-    expect((await handleApi(req({ ...signed(base), verify: "0".repeat(32) }), d)).status).toBe(403);
-    expect((await handleApi(req("nope"), d)).status).toBe(400);
-    expect((await handleApi(req(signed(base), "GET"), d)).status).toBe(405);
-    expect(d.events.events.size).toBe(0);
+    const h = harness();
+    expect((await post(h, { ...signed(base), verify: "0".repeat(32) })).status).toBe(403);
+    expect((await post(h, "nope")).status).toBe(400);
+    expect((await post(h, signed(base), "GET")).status).toBe(405);
+    expect(h.deps.events.events.size).toBe(0);
   });
 
   it("refuses everything until the app secret is set", async () => {
-    const d = { ...deps(), posterAppSecret: "" };
-    expect((await handleApi(req(signed(base)), d)).status).toBe(403);
+    const h = harness();
+    h.deps.posterAppSecret = "";
+    expect((await post(h, signed(base))).status).toBe(403);
   });
 
   it("is never cached", async () => {
-    const r = await handleApi(req(signed(base)), deps());
+    const r = await post(harness(), signed(base));
     expect(r.headers?.["Cache-Control"]).toBe("no-store");
   });
 });

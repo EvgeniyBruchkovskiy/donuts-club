@@ -77,7 +77,10 @@ export interface PosterApi {
   getTransactionProducts(transactionId: string): Promise<PosterTransactionProduct[]>;
 }
 
-// ---------- Menu, spots, online orders (dev.joinposter.com docs, ru/web/menu, access, incomingOrders) ----------
+// ---------- Menu, spots, online orders (dev.joinposter.com docs, ru/web/menu, spots, incomingOrders) ----------
+// Checked against the live account 2026-11-30 (scripts/poster-menu-shape.mjs): one spot (id 1), 277
+// products of types 2/3, no product modificators, 107 tech cards with modification groups whose
+// prices are whole hryvnias, num_max often 999, photos served from https://joinposter.com/upload/….
 
 export interface PosterCategoryRecord {
   category_id: string;
@@ -103,6 +106,7 @@ export interface PosterDishModification {
   dish_modification_id: string | number;
   name: string;
   price: string | number;
+  sort_order?: string | number;
   photo_orig?: string | null;
   photo_large?: string | null;
   photo_small?: string | null;
@@ -175,15 +179,23 @@ export interface IncomingOrderRecord {
   /** 0 new, 1 accepted, 7 rejected. */
   status: string | number;
   transaction_id: string | number | null;
+  phone?: string | null;
+  comment?: string | null;
   created_at?: string;
   updated_at?: string;
 }
 
-/** Menu, spots and online orders — what the QR menu needs from Poster. */
+/** dash.getTransaction: "1" open, "2" closed, "3" deleted. */
+export type TransactionState = "open" | "closed" | "deleted";
+
+/** Menu, spots, online orders and their checks — what the QR menu needs from Poster. */
 export interface PosterMenuApi {
   getCategories(): Promise<PosterCategoryRecord[]>;
   getProducts(): Promise<PosterProductRecord[]>;
   getSpots(): Promise<PosterSpotRecord[]>;
   createIncomingOrder(input: CreateIncomingOrderInput): Promise<IncomingOrderRecord>;
   getIncomingOrder(id: number): Promise<IncomingOrderRecord | null>;
+  /** Online orders created in a "Y-m-d H:i:s" range (account time). */
+  getIncomingOrders(dateFrom: string, dateTo: string): Promise<IncomingOrderRecord[]>;
+  getTransactionState(transactionId: number): Promise<TransactionState | null>;
 }

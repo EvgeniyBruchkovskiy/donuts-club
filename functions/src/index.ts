@@ -16,10 +16,17 @@ import { runBirthdayBonuses } from "./bonus/birthday.js";
 import { gameClaim as gameClaimImpl, gameStart as gameStartImpl } from "./bonus/game.js";
 import { ipKey, publicReviews as publicReviewsImpl, staffAction as staffActionImpl, submitFeedback as submitFeedbackImpl, type FeedbackDeps } from "./feedback.js";
 import { registerMe as registerMeImpl } from "./register.js";
+import { randomBytes } from "node:crypto";
+import { getAppCheck } from "firebase-admin/app-check";
+import { BucketPhotoStore } from "./api/bucketPhotoStore.js";
+import type { QrDeps } from "./api/deps.js";
+import { FirestoreQrStore } from "./api/firestoreQrStore.js";
 import { handleApi } from "./api/router.js";
 import { qrConfig } from "./menu/config.js";
-import { FirestoreMenuStore } from "./menu/firestoreMenuStore.js";
-import { shouldScheduledSync, syncMenu, syncMenuWhenFree, type SyncDeps } from "./menu/sync.js";
+import { shouldScheduledSync, syncMenu, syncMenuWhenFree } from "./menu/sync.js";
+import { kyivClock } from "./menu/time.js";
+import { handleOrderEvent, watchOrders } from "./orders/service.js";
+import { MonobankProvider } from "./payments/monobank.js";
 import { processPosterEvent } from "./poster/events.js";
 import { FirestoreEventStore } from "./poster/firestoreEventStore.js";
 import type { PosterWebhook } from "./poster/webhook.js";
@@ -356,32 +363,59 @@ export const approvalBot = onRequest({ secrets: [TG_APPROVAL_TOKEN], memory: "25
 // ---------- QR menu ----------
 
 const logFn = (level: "info" | "warn" | "error", message: string, data: Record<string, unknown>) => logger[level](message, data);
+/** monobank acquiring token; declared only once PAYMENTS_ENABLED=true (README → «Оплата онлайн»). */
+const MONOBANK_TOKEN = defineSecret("MONOBANK_TOKEN");
+const QR_SECRETS = qrConfig().paymentsEnabled ? [POSTER_TOKEN, POSTER_APP_SECRET, MONOBANK_TOKEN] : [POSTER_TOKEN, POSTER_APP_SECRET];
 
-function syncDeps(): SyncDeps {
+function qrDeps(): QrDeps {
+  const db = getFirestore();
+  const config = qrConfig();
   return {
-    poster: new PosterClient({ token: POSTER_TOKEN.value(), timeoutMs: 20_000, log: logFn }),
-    menu: new FirestoreMenuStore(getFirestore()),
+    store: new FirestoreQrStore(db),
+    events: new FirestoreEventStore(db),
+    poster: new PosterClient({ token: POSTER_TOKEN.value(), timeoutMs: 12_000, log: logFn }),
+    photos: new BucketPhotoStore(getStorage().bucket(config.photoBucket)),
+    config,
+    posterAppSecret: POSTER_APP_SECRET.value(),
+    verifyAppCheck: isEmulator
+      ? undefined
+      : async (token) => {
+          try {
+            await getAppCheck().verifyToken(token);
+            return true;
+          } catch {
+            return false;
+          }
+        },
+    ...(config.paymentsEnabled ? { payments: new MonobankProvider(MONOBANK_TOKEN.value()) } : {}),
     now: () => new Date(),
-    photoHost: qrConfig().photoHost,
     log: logFn,
+    randomId: (bytes) => randomBytes(bytes).toString("base64url"),
   };
 }
 
-/** The QR menu's HTTP API behind Hosting rewrites (/api/poster/webhook; menu, orders and admin to follow). */
-export const qrApi = onRequest({ secrets: [POSTER_TOKEN, POSTER_APP_SECRET], memory: "256MiB", timeoutSeconds: 30, maxInstances: 5 }, async (req, res) => {
+const header = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+
+/** The QR menu's HTTP API behind Hosting rewrites: /api/menu, /api/orders, /api/admin, /api/photos, webhooks. */
+export const qrApi = onRequest({ secrets: QR_SECRETS, memory: "256MiB", timeoutSeconds: 30, maxInstances: 5 }, async (req, res) => {
   try {
+    const fwd = header(req.headers["x-forwarded-for"])?.split(",")[0]?.trim();
     const out = await handleApi(
       {
         method: req.method,
         path: req.path,
         query: Object.fromEntries(Object.entries(req.query).map(([k, v]) => [k, typeof v === "string" ? v : undefined])),
-        headers: Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v])),
+        headers: Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k, header(v)])),
         body: req.body,
+        rawBody: req.rawBody,
+        ipKey: ipKey(fwd || req.ip),
+        secure: !isEmulator,
       },
-      { events: new FirestoreEventStore(getFirestore()), posterAppSecret: POSTER_APP_SECRET.value(), now: () => new Date(), log: logFn },
+      qrDeps(),
     );
     res.status(out.status).set(out.headers ?? {});
-    if (out.body === undefined) res.end();
+    if (out.bytes) res.send(Buffer.from(out.bytes));
+    else if (out.body === undefined) res.end();
     else res.json(out.body);
   } catch (err) {
     logger.error("qrApi: unexpected", { path: req.path, error: err instanceof Error ? err.name : "unknown" });
@@ -389,29 +423,38 @@ export const qrApi = onRequest({ secrets: [POSTER_TOKEN, POSTER_APP_SECRET], mem
   }
 });
 
-/** A journaled Poster webhook: menu objects resync the menu cache; order objects go to the orders module. */
+/** A journaled Poster webhook: menu objects resync the menu cache; incoming_order/transaction move orders along. */
 export const posterEvent = onDocumentCreated(
-  { document: "posterEvents/{key}", secrets: [POSTER_TOKEN], memory: "256MiB", timeoutSeconds: 60, retry: false },
+  { document: "posterEvents/{key}", secrets: QR_SECRETS, memory: "256MiB", timeoutSeconds: 60, retry: false },
   async (event) => {
     const d = event.data?.data();
     if (!d) return;
     const hook: PosterWebhook = { account: d.account, object: d.object, objectId: d.objectId, action: d.action, time: d.time, ...(d.data !== undefined ? { data: d.data } : {}) };
+    const deps = qrDeps();
     await processPosterEvent(event.params.key, hook, {
-      events: new FirestoreEventStore(getFirestore()),
-      syncMenu: () => syncMenuWhenFree(syncDeps()),
-      now: () => new Date(),
+      events: deps.events,
+      syncMenu: () => syncMenuWhenFree({ poster: deps.poster, menu: deps.store, now: deps.now, photoHost: deps.config.photoHost, log: logFn }),
+      onOrderEvent: (h) => handleOrderEvent(h, deps),
+      now: deps.now,
       log: logFn,
     });
   },
 );
 
-/** Every 5 minutes while the café is open: resync the menu (in webhook mode only as a 6-hour safety net). */
-export const menuSync = onSchedule(
-  { schedule: "*/5 7-21 * * *", timeZone: "Europe/Kyiv", secrets: [POSTER_TOKEN], memory: "256MiB", timeoutSeconds: 120, retryCount: 0, maxInstances: 1 },
-  async () => {
-    const d = syncDeps();
-    const index = await d.menu.getSyncIndex();
-    if (!shouldScheduledSync(qrConfig().syncMode, index.lastSyncAt, d.now())) return;
-    await syncMenu(d);
+/**
+ * Every minute: order retries and (polling mode) status checks. Every 5 minutes while the café is open
+ * it also resyncs the menu — in webhook mode only as a 6-hour safety net. One job keeps Cloud Scheduler cheap.
+ */
+export const qrTick = onSchedule(
+  { schedule: "* * * * *", timeZone: "Europe/Kyiv", secrets: QR_SECRETS, memory: "256MiB", timeoutSeconds: 120, retryCount: 0, maxInstances: 1 },
+  async (event) => {
+    const deps = qrDeps();
+    await watchOrders(deps);
+    const at = new Date(event.scheduleTime);
+    const { minutes } = kyivClock(at);
+    if (minutes % 5 !== 0 || minutes < 7 * 60 || minutes >= 22 * 60) return;
+    const index = await deps.store.getSyncIndex();
+    if (!shouldScheduledSync(deps.config.syncMode, index.lastSyncAt, deps.now())) return;
+    await syncMenu({ poster: deps.poster, menu: deps.store, now: deps.now, photoHost: deps.config.photoHost, log: logFn });
   },
 );

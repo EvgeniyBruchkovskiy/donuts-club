@@ -34,7 +34,8 @@ function mapGroups(groups: PosterDishModificationGroup[] | undefined): ModifierG
   return (groups ?? [])
     .filter((g) => !flag(g.is_deleted))
     .map((g) => {
-      const options = (g.modifications ?? [])
+      const options = [...(g.modifications ?? [])]
+        .sort((a, b) => num(a.sort_order) - num(b.sort_order))
         .map((m) => ({ id: num(m.dish_modification_id, -1), name: String(m.name ?? "").trim(), price: hryvniasToKopecks(m.price) }))
         .filter((m) => m.id > 0 && m.name);
       const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);

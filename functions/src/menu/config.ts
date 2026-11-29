@@ -4,11 +4,20 @@ export interface QrConfig {
   syncMode: "webhook" | "polling";
   /** Poster returns photo paths without a host. */
   photoHost: string;
+  /** Online payment (monobank) — off until the owner confirms. */
+  paymentsEnabled: boolean;
+  /** Where guests open the menu; used in QR codes and payment redirects. */
+  publicOrigin: string;
+  /** Bucket for menu photos (private; served through /api/photos). */
+  photoBucket: string;
 }
 
 export function qrConfig(env: Record<string, string | undefined> = process.env): QrConfig {
   return {
     syncMode: env.POSTER_SYNC_MODE === "webhook" ? "webhook" : "polling",
     photoHost: env.POSTER_PHOTO_HOST || "https://joinposter.com",
+    paymentsEnabled: env.PAYMENTS_ENABLED === "true",
+    publicOrigin: (env.PUBLIC_ORIGIN || "https://donutsclub.kr.ua").replace(/\/$/, ""),
+    photoBucket: env.MENU_PHOTO_BUCKET || env.SOCIAL_BUCKET || `${env.GCLOUD_PROJECT}-social`,
   };
 }

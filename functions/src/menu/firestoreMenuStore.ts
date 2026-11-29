@@ -69,6 +69,8 @@ export class FirestoreMenuStore implements MenuSyncStore {
       }
     }
 
+    if (ops.length > 0 || w.newProducts.length > 0 || w.spotsChanged) await this.db.doc("menuMeta/public").set({ dirtyAt: syncedAt }, { merge: true });
+
     const { lastSyncAt, ...rest } = w.index;
     await this.db.doc("menuMeta/sync").set({ ...rest, lastSyncAt: lastSyncAt ? Timestamp.fromDate(lastSyncAt) : null });
     await this.db.doc("menuMeta/syncLock").delete();

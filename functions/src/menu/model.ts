@@ -160,9 +160,16 @@ export interface Order {
   status: OrderStatus;
   posterOrderId?: number;
   posterTransactionId?: number;
-  payment: { method: "till" } | { method: "online"; provider: string; invoiceId: string; paid: boolean };
+  payment: { method: "till" } | { method: "online"; provider: string; invoiceId: string; pageUrl: string; paid: boolean; paidAt?: Date };
+  /** Sends to Poster so far (the first one included). */
   attempts: number;
+  /** A failed send is retried at this time; absent once we gave up. */
+  nextAttemptAt?: Date;
+  /** The last send timed out: Poster may have the order, so look for it before sending again. */
+  uncertain?: boolean;
   lastError?: string;
+  /** Last time Poster was asked for this order's status. */
+  lastCheckedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }

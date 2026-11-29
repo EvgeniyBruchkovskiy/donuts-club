@@ -1,5 +1,6 @@
 import type { EventStatus, PosterEventStore } from "../src/poster/events.js";
-import type { CreateIncomingOrderInput, IncomingOrderRecord, PosterCategoryRecord, PosterMenuApi, PosterProductRecord, PosterSpotRecord } from "../src/poster/types.js";
+import { PosterError } from "../src/poster/client.js";
+import type { CreateIncomingOrderInput, IncomingOrderRecord, PosterCategoryRecord, PosterMenuApi, PosterProductRecord, PosterSpotRecord, TransactionState } from "../src/poster/types.js";
 import type { PosterWebhook } from "../src/poster/webhook.js";
 import type { MenuSyncStore, SyncIndex, SyncWrite } from "../src/menu/sync.js";
 import type { PosterCategory, PosterProduct } from "../src/menu/model.js";
@@ -33,13 +34,21 @@ export class FakeMenuPoster implements PosterMenuApi {
   categories: PosterCategoryRecord[] = [categoryRecord()];
   products: PosterProductRecord[] = [productRecord()];
   spots: PosterSpotRecord[] = [{ spot_id: 1, name: "DONUTS CLUB", address: "Гоголя 80ж" }];
-  orders: CreateIncomingOrderInput[] = [];
+  orders: (CreateIncomingOrderInput & { status: number; transaction_id: number | null })[] = [];
+  transactions = new Map<number, TransactionState>();
   failWith?: Error;
+  failOrderWith?: Error;
+  /** The order is created in Poster, but the answer is lost (a timeout). */
+  loseOrderResponse = false;
+  calls: string[] = [];
+
   async getCategories() {
+    this.calls.push("getCategories");
     if (this.failWith) throw this.failWith;
     return this.categories;
   }
   async getProducts() {
+    this.calls.push("getProducts");
     if (this.failWith) throw this.failWith;
     return this.products;
   }
@@ -47,12 +56,31 @@ export class FakeMenuPoster implements PosterMenuApi {
     return this.spots;
   }
   async createIncomingOrder(input: CreateIncomingOrderInput): Promise<IncomingOrderRecord> {
-    this.orders.push(input);
+    this.calls.push("createIncomingOrder");
+    if (this.failOrderWith) throw this.failOrderWith;
+    this.orders.push({ ...input, status: 0, transaction_id: null });
+    if (this.loseOrderResponse) throw new PosterError("Poster timeout", "timeout", "incomingOrders.createIncomingOrder");
     return { incoming_order_id: this.orders.length, spot_id: input.spot_id, status: 0, transaction_id: null };
   }
   async getIncomingOrder(id: number): Promise<IncomingOrderRecord | null> {
+    this.calls.push("getIncomingOrder");
     const o = this.orders[id - 1];
-    return o ? { incoming_order_id: id, spot_id: o.spot_id, status: 0, transaction_id: null } : null;
+    return o ? { incoming_order_id: id, spot_id: o.spot_id, status: o.status, transaction_id: o.transaction_id, comment: o.comment ?? null, phone: o.phone ?? null } : null;
+  }
+  async getIncomingOrders(): Promise<IncomingOrderRecord[]> {
+    this.calls.push("getIncomingOrders");
+    return this.orders.map((o, i) => ({ incoming_order_id: i + 1, spot_id: o.spot_id, status: o.status, transaction_id: o.transaction_id, comment: o.comment ?? null, phone: o.phone ?? null }));
+  }
+  async getTransactionState(id: number): Promise<TransactionState | null> {
+    this.calls.push("getTransactionState");
+    return this.transactions.get(id) ?? null;
+  }
+  /** What a barista does on the till. */
+  accept(posterOrderId: number, transactionId: number) {
+    const o = this.orders[posterOrderId - 1];
+    o.status = 1;
+    o.transaction_id = transactionId;
+    this.transactions.set(transactionId, "open");
   }
 }
 

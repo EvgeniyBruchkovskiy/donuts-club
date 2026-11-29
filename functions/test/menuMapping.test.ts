@@ -38,9 +38,9 @@ describe("mapProduct", () => {
             num_max: 1,
             is_deleted: 0,
             modifications: [
-              { dish_modification_id: 142, name: "Коров'яче", price: 0 },
-              { dish_modification_id: 143, name: "Вівсяне", price: 15 },
-              { dish_modification_id: 144, name: "Кокосове", price: "17.50" },
+              { dish_modification_id: 144, name: "Кокосове", price: "17.50", sort_order: 3 },
+              { dish_modification_id: 142, name: "Коров'яче", price: 0, sort_order: 1 },
+              { dish_modification_id: 143, name: "Вівсяне", price: 15, sort_order: 2 },
             ],
           },
           { dish_modification_group_id: 30, name: "Сиропи", num_min: "0", num_max: "999", is_deleted: "0", modifications: [{ dish_modification_id: 150, name: "Карамель", price: 99.99 }] },

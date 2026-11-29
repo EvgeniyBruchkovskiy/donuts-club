@@ -10,6 +10,7 @@ import type {
   PosterSpotRecord,
   PosterTransaction,
   PosterTransactionProduct,
+  TransactionState,
 } from "./types.js";
 
 const BASE_URL = "https://joinposter.com/api";
@@ -175,6 +176,16 @@ export class PosterClient implements PosterApi, PosterMenuApi {
       if (err instanceof PosterError && err.code === 404) return null;
       throw err;
     }
+  }
+
+  async getIncomingOrders(dateFrom: string, dateTo: string): Promise<IncomingOrderRecord[]> {
+    return (await this.request<IncomingOrderRecord[]>("incomingOrders.getIncomingOrders", { date_from: dateFrom, date_to: dateTo })) ?? [];
+  }
+
+  async getTransactionState(transactionId: number): Promise<TransactionState | null> {
+    const rows = (await this.request<{ status?: string }[]>("dash.getTransaction", { transaction_id: transactionId })) ?? [];
+    const status = rows[0]?.status;
+    return status === "1" ? "open" : status === "2" ? "closed" : status === "3" ? "deleted" : null;
   }
 }
 

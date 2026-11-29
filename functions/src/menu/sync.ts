@@ -21,6 +21,7 @@ export interface SyncWrite {
   deletedCategories: number[];
   /** First seen: get an unplaced menuItems draft unless one exists. */
   newProducts: number[];
+  spotsChanged: boolean;
   index: SyncIndex;
 }
 
@@ -28,7 +29,7 @@ export interface MenuSyncStore {
   getSyncIndex(): Promise<SyncIndex>;
   /** One sync at a time; the lease frees a lock left by a crashed run. */
   acquireSyncLock(now: Date, leaseMs: number): Promise<boolean>;
-  /** Writes the changes and the new index, and releases the lock. */
+  /** Writes the changes and the new index (marking the guest menu stale if anything changed), and releases the lock. */
   applySync(w: SyncWrite, now: Date): Promise<void>;
   /** Records the failure and releases the lock. */
   recordSyncError(message: string, now: Date): Promise<void>;
@@ -65,7 +66,8 @@ export function shouldScheduledSync(mode: "webhook" | "polling", lastSyncAt: Dat
 /** Pure diff between what Poster returned and the stored index (unit tested). */
 export function diffMenu(products: PosterProduct[], categories: PosterCategory[], spots: PosterSpot[], prev: SyncIndex, now: Date): SyncWrite {
   const index: SyncIndex = { products: {}, categories: {}, spots, lastSyncAt: now };
-  const w: SyncWrite = { upsertProducts: [], deletedProducts: [], upsertCategories: [], deletedCategories: [], newProducts: [], index };
+  const spotsChanged = JSON.stringify(spots) !== JSON.stringify(prev.spots);
+  const w: SyncWrite = { upsertProducts: [], deletedProducts: [], upsertCategories: [], deletedCategories: [], newProducts: [], spotsChanged, index };
 
   for (const p of products) {
     const h = hash(p);
