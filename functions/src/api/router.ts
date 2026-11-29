@@ -59,7 +59,7 @@ const PUBLIC: Route[] = [
     handler: async (req, _m, d) => {
       const menu = await publicMenu(d, req.query.t || undefined);
       if (!menu) return json(404, { error: "bad_table" }, { "Cache-Control": "public, max-age=30, s-maxage=30" });
-      return json(200, menu, { "Cache-Control": "public, max-age=20, s-maxage=30" });
+      return json(200, { ...menu, ...(d.config.paymentsEnabled && d.payments ? { payOnline: true } : {}) }, { "Cache-Control": "public, max-age=20, s-maxage=30" });
     },
   },
   { method: "POST", pattern: /^\/api\/orders$/, handler: async (req, _m, d) => json(201, await createOrder(req.body, req.ipKey, d)) },

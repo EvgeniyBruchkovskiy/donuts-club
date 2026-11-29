@@ -43,6 +43,8 @@ export interface PublicMenu {
   spotId: number | null;
   sections: PublicSection[];
   table?: { name: string };
+  /** Online payment is switched on (PAYMENTS_ENABLED and a provider). */
+  payOnline?: boolean;
 }
 
 export interface CartLineInput {

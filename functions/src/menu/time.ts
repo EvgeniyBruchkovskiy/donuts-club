@@ -14,7 +14,7 @@ export function toMinutes(hhmm: string): number {
   return m ? Number(m[1]) * 60 + Number(m[2]) : NaN;
 }
 
-export const isHhmm = (v: string) => /^([01]?\d|2[0-3]):[0-5]\d$/.test(v);
+export const isHhmm = (v: string) => /^(([01]?\d|2[0-3]):[0-5]\d|24:00)$/.test(v);
 
 export interface OpenState {
   open: boolean;

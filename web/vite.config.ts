@@ -1,13 +1,14 @@
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import { resolve } from "node:path";
 
-const PAGES = ["account", "feedback", "kids", "staff", "game", "privacy"];
+const PAGES = ["account", "feedback", "kids", "staff", "game", "privacy", "menu", "admin"];
 
-/** Dev/preview: serve /account, /feedback, /kids, /staff, /game like Firebase Hosting's cleanUrls does. */
+/** Dev/preview: serve /account, /menu, /t/{token}, /order/{id}… like Firebase Hosting's cleanUrls and rewrites do. */
 const cleanUrls = (): Plugin => {
   const rewrite = (req: { url?: string }, _res: unknown, next: () => void) => {
     const m = /^\/([a-z]+)(\?.*)?$/.exec(req.url ?? "");
     if (m && PAGES.includes(m[1])) req.url = `/${m[1]}.html${m[2] ?? ""}`;
+    else if (/^\/(t|order)\/[\w-]+\/?(\?.*)?$/.test(req.url ?? "")) req.url = "/menu.html";
     next();
   };
   return {
@@ -24,8 +25,21 @@ function reviewsApi(env: Record<string, string>): string {
   return "https://europe-central2-named-vine-322614.cloudfunctions.net/publicReviews";
 }
 
+/**
+ * QR_MOCK=1: the real qrApi handlers over memory storage and a fake Poster (e2e/qr/mockApi.ts),
+ * so /menu and /admin work locally without Firebase. QR_MOCK_AUTO=1 also plays the barista.
+ */
+const qrMock = (): Plugin => ({
+  name: "qr-mock-api",
+  async configureServer(server) {
+    const mod = await server.ssrLoadModule("/../e2e/qr/mockApi.ts");
+    const api = await mod.createMockApi({ auto: process.env.QR_MOCK_AUTO === "1" });
+    server.middlewares.use(api.middleware);
+  },
+});
+
 export default defineConfig(({ mode }) => ({
-  plugins: [cleanUrls()],
+  plugins: [cleanUrls(), ...(process.env.QR_MOCK === "1" ? [qrMock()] : [])],
   server: {
     proxy: {
       "/api/reviews": { target: reviewsApi(loadEnv(mode, import.meta.dirname, "VITE_")), changeOrigin: true, rewrite: () => "" },

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Меню — DONUTS CLUB</title>
+<meta name="description" content="Меню DONUTS CLUB: замовлення до столу або з собою за пів хвилини." />
+<meta name="robots" content="noindex" />
+<link rel="icon" href="/favicon.ico" sizes="48x48" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+<script type="module" src="/src/qr/main.ts"></script>
+</head>
+<body class="qr">
+<div id="app">
+  <header class="top" id="top">
+    <div class="top-in">
+      <img id="brandLogo" class="brand-logo" src="/img/logofull.webp" alt="" width="40" height="40" hidden />
+      <div class="brand">
+        <p class="brand-name" id="brandName">DONUTS CLUB</p>
+        <p class="brand-status" id="brandStatus"><span class="sk sk-status"></span></p>
+      </div>
+      <button type="button" class="icon-btn" id="searchBtn" aria-label="Пошук">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+      <div class="lang">
+        <button type="button" class="icon-btn lang-btn" id="langBtn" aria-haspopup="menu" aria-expanded="false">UA</button>
+        <div class="lang-menu" id="langMenu" role="menu" hidden></div>
+      </div>
+    </div>
+    <div class="search-row" id="searchRow" hidden>
+      <input id="searchInput" type="search" autocomplete="off" enterkeyhint="search" />
+      <button type="button" class="icon-btn" id="searchClose" aria-label="Закрити">✕</button>
+    </div>
+  </header>
+  <nav class="tabs" id="tabs" aria-label="Розділи меню"></nav>
+  <main class="menu" id="menu" aria-busy="false">
+    <div class="skel" aria-hidden="true">
+      <span class="sk sk-title"></span>
+      <div class="sk-card"><span class="sk sk-text"></span><span class="sk sk-img"></span></div>
+      <div class="sk-card"><span class="sk sk-text"></span><span class="sk sk-img"></span></div>
+      <div class="sk-card"><span class="sk sk-text"></span><span class="sk sk-img"></span></div>
+      <span class="sk sk-title"></span>
+      <div class="sk-card"><span class="sk sk-text"></span><span class="sk sk-img"></span></div>
+    </div>
+  </main>
+  <button type="button" class="cartbar" id="cartbar" hidden>
+    <span class="cartbar-label">Кошик</span>
+    <span class="cartbar-count">0</span>
+    <span class="cartbar-total"></span>
+  </button>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

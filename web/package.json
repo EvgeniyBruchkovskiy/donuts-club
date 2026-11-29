@@ -8,7 +8,8 @@
     "preview": "vite preview --port 4173 --strictPort",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "lint": "eslint src test vite.config.ts"
+    "lint": "eslint src test vite.config.ts",
+    "dev:menu": "QR_MOCK=1 QR_MOCK_AUTO=1 vite"
   },
   "devDependencies": {
     "@types/node": "^26.6.3",
