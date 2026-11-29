@@ -113,7 +113,7 @@ export async function createMockApi(opts: { auto?: boolean } = {}): Promise<Mock
     events: new MemoryEventStore(),
     poster,
     photos: new MemoryPhotoStore(),
-    config: { syncMode: "polling", photoHost: "https://joinposter.com", paymentsEnabled: false, publicOrigin: process.env.QR_MOCK_ORIGIN || "http://localhost:5174", photoBucket: "mock" },
+    config: { syncMode: "polling", photoHost: "https://joinposter.com", paymentsEnabled: false, publicOrigin: process.env.QR_MOCK_ORIGIN || "http://localhost:5173", photoBucket: "mock" },
     posterAppSecret: "mock-secret",
     now: () => new Date(),
     log: () => {},

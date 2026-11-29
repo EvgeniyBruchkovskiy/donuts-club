@@ -14,7 +14,8 @@
     "shots:compare": "node e2e/compare.mjs",
     "test": "npm test -w web && npm test -w functions && npm test -w planner",
     "lint": "npm run lint -w web && npm run lint -w functions && npm run lint -w planner",
-    "check": "npm run lint && npm run typecheck && npm test"
+    "check": "npm run lint && npm run typecheck && npm test",
+    "e2e:menu": "playwright test -c e2e/qr/playwright.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",

@@ -22,6 +22,56 @@
           "functionId": "qrApi",
           "region": "europe-central2"
         }
+      },
+      {
+        "source": "/api/menu",
+        "function": {
+          "functionId": "qrApi",
+          "region": "europe-central2"
+        }
+      },
+      {
+        "source": "/api/orders",
+        "function": {
+          "functionId": "qrApi",
+          "region": "europe-central2"
+        }
+      },
+      {
+        "source": "/api/orders/**",
+        "function": {
+          "functionId": "qrApi",
+          "region": "europe-central2"
+        }
+      },
+      {
+        "source": "/api/photos/**",
+        "function": {
+          "functionId": "qrApi",
+          "region": "europe-central2"
+        }
+      },
+      {
+        "source": "/api/payments/**",
+        "function": {
+          "functionId": "qrApi",
+          "region": "europe-central2"
+        }
+      },
+      {
+        "source": "/api/admin/**",
+        "function": {
+          "functionId": "qrApi",
+          "region": "europe-central2"
+        }
+      },
+      {
+        "source": "/t/**",
+        "destination": "/menu.html"
+      },
+      {
+        "source": "/order/**",
+        "destination": "/menu.html"
       }
     ],
     "headers": [
