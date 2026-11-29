@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Адмінка меню — DONUTS CLUB</title>
+<meta name="robots" content="noindex, nofollow" />
+<link rel="icon" href="/favicon.ico" sizes="48x48" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<script type="module" src="/src/qradmin/main.ts"></script>
+</head>
+<body class="adm">
+<div id="loginView" class="login" hidden>
+  <form id="loginForm" class="login-card" autocomplete="on">
+    <img src="/img/logofull.webp" alt="" width="64" height="64" />
+    <h1 id="loginTitle">Адмінка меню</h1>
+    <label class="f"><span id="loginLabel">Логін</span><input id="loginInput" class="input" name="username" autocomplete="username" autocapitalize="none" required /></label>
+    <label class="f"><span id="passLabel">Пароль</span><input id="passInput" class="input" name="password" type="password" autocomplete="current-password" required /></label>
+    <p id="loginError" class="form-error" role="alert" hidden></p>
+    <button id="loginBtn" class="btn btn-primary btn-wide">Увійти</button>
+  </form>
+</div>
+<div id="shell" hidden>
+  <header class="adm-top">
+    <a class="adm-brand" href="#menu"><img src="/img/logofull.webp" alt="" width="32" height="32" /><b>DONUTS CLUB</b></a>
+    <nav id="nav" class="adm-nav" aria-label="Розділи адмінки"></nav>
+    <div class="adm-user">
+      <select id="langSel" class="input input-sm" aria-label="Мова"></select>
+      <span id="who"></span>
+      <button type="button" id="logoutBtn" class="btn btn-sm">Вийти</button>
+    </div>
+  </header>
+  <main id="view" class="adm-view"></main>
+</div>
+<aside id="panel" class="panel" role="dialog" aria-modal="false" hidden></aside>
+<div id="toast" class="adm-toast" role="status" aria-live="polite"></div>
+<div id="printSheet" class="print-sheet" aria-hidden="true"></div>
+</body>
+</html>
