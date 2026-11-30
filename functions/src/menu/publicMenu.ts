@@ -1,6 +1,6 @@
 import type { PublicItem, PublicMenu, PublicSection, PublicSettings } from "../api/contract.js";
 import { availableInSpot, basePrice } from "../poster/menuMapping.js";
-import type { MenuItem, MenuSection, MenuSettings, PosterProduct, PosterSpot } from "./model.js";
+import type { MenuItem, MenuPhoto, MenuSection, MenuSettings, PosterProduct, PosterSpot } from "./model.js";
 
 /** Stored built menu: one section list per spot that a table or the default uses. */
 export interface BuiltMenu {
@@ -20,6 +20,13 @@ export function defaultSpot(settings: MenuSettings, spots: PosterSpot[]): number
   return spots.length === 1 ? spots[0].id : null;
 }
 
+/** Our photo first; otherwise Poster's, small copy for rows and the original for the product sheet. */
+export function itemPhoto(item: MenuItem, p: PosterProduct): MenuPhoto | null {
+  if (item.photo) return item.photo;
+  if (item.noPosterPhoto || !p.photo) return null;
+  return p.photoSmall && p.photoSmall !== p.photo ? { url: p.photo, thumb: p.photoSmall } : { url: p.photo };
+}
+
 function publicItem(item: MenuItem, p: PosterProduct, spotId: number): PublicItem | null {
   if (!availableInSpot(p, spotId)) return null;
   const variants = p.variants
@@ -27,11 +34,12 @@ function publicItem(item: MenuItem, p: PosterProduct, spotId: number): PublicIte
     .filter((v): v is { id: number; name: string; price: number } => v.price !== null);
   const price = p.variants.length ? Math.min(...variants.map((v) => v.price)) : basePrice(p, spotId);
   if (price === null || !Number.isFinite(price)) return null;
+  const photo = itemPhoto(item, p);
   return {
     id: p.id,
     name: { ...item.title, uk: item.title?.uk?.trim() || p.name },
     ...(item.description && Object.values(item.description).some(Boolean) ? { description: item.description } : {}),
-    ...(item.photo ? { photo: item.photo } : {}),
+    ...(photo ? { photo } : {}),
     badges: item.badges,
     ...(item.portion ? { portion: item.portion } : {}),
     price,

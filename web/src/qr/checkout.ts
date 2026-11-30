@@ -47,7 +47,7 @@ function cartView(body: HTMLElement): void {
         ? `<section class="upsell" aria-label="${esc(t("upsell"))}"><h3 class="upsell-title">${esc(t("upsell"))}</h3><div class="upsell-row">${ups
             .map(
               (i) => `<button type="button" class="up" data-up="${i.id}">
-              ${i.photo ? `<span class="ph is-loaded"><img src="${esc(i.photo.url)}" alt="" loading="lazy"></span>` : `<span class="ph ph-empty" aria-hidden="true">🍩</span>`}
+              ${i.photo ? `<span class="ph is-loaded"><img src="${esc(i.photo.thumb ?? i.photo.url)}" alt="" loading="lazy"></span>` : `<span class="ph ph-empty" aria-hidden="true">🍩</span>`}
               <span class="up-name">${esc(pick(i.name))}</span><span class="up-price">+ ${money(i.price)}</span></button>`,
             )
             .join("")}</div></section>`

@@ -8,10 +8,13 @@ export function badgesHtml(badges: Badge[]): string {
   return `<ul class="badges">${badges.map((b) => `<li class="badge badge-${b}">${esc(t(`b_${b}` as Key))}</li>`).join("")}</ul>`;
 }
 
-/** Lazy photo over a blurred placeholder that fades out once the image arrives. */
-export function photoHtml(photo: MenuPhoto, alt: string, loading: "lazy" | "eager" = "lazy"): string {
-  const blur = photo.blur ? ` style="background-image:url('${esc(photo.blur)}')"` : "";
-  return `<span class="ph"${blur}><img src="${esc(photo.url)}" alt="${esc(alt)}" loading="${loading}" decoding="async" onload="this.parentElement.classList.add('is-loaded')"></span>`;
+/** Lazy photo over a blurred placeholder that fades out once the image arrives. Rows take the small copy. */
+export function photoHtml(photo: MenuPhoto, alt: string, loading: "lazy" | "eager" = "lazy", size: "thumb" | "full" = "thumb"): string {
+  // The small copy is usually cached from the list already, so the sheet shows it until the original arrives.
+  const under = photo.blur ?? (size === "full" ? photo.thumb : undefined);
+  const blur = under ? ` style="background-image:url('${esc(under)}')"` : "";
+  const src = size === "thumb" ? (photo.thumb ?? photo.url) : photo.url;
+  return `<span class="ph"${blur}><img src="${esc(src)}" alt="${esc(alt)}" loading="${loading}" decoding="async" onload="this.parentElement.classList.add('is-loaded')"></span>`;
 }
 
 let toastTimer = 0;

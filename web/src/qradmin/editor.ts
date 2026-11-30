@@ -41,14 +41,18 @@ export function openItemEditor(pid: number, onSaved: () => void): void {
   const placed = menuState.data!.items.filter((i) => i.sectionId && i.productId !== pid && i.visible);
   let photo = item.photo ?? null;
   let photoChanged = false;
+  let noPoster = item.noPosterPhoto ?? false;
+  let noPosterChanged = false;
+  const posterSrc = p?.photo ? (p.photoSmall ?? p.photo) : null;
 
   const panel = openPanel(itemName(item), `
     <form class="ed" novalidate>
       <div class="ed-photo">
-        <div class="ed-photo-prev">${photo ? `<img src="${esc(photo.url)}" alt="">` : "📷"}</div>
+        <div class="ed-photo-prev"></div>
         <div class="ed-photo-btns">
           <label class="btn btn-sm">${esc(at("upload_photo"))}<input type="file" accept="image/*" hidden id="photoFile"></label>
-          <button type="button" class="btn btn-sm btn-ghost" id="photoRemove" ${photo ? "" : "hidden"}>${esc(at("remove_photo"))}</button>
+          <button type="button" class="btn btn-sm btn-ghost" id="photoRemove"></button>
+          <small class="ed-photo-note"></small>
         </div>
       </div>
       ${field(at("name_uk"), `<input class="input" name="title_uk" maxlength="80" placeholder="${esc(p?.name ?? "")}" value="${esc(item.title?.uk ?? "")}">`)}
@@ -82,6 +86,18 @@ export function openItemEditor(pid: number, onSaved: () => void): void {
   const form = panel.querySelector("form")!;
   const prev = panel.querySelector<HTMLElement>(".ed-photo-prev")!;
   const removeBtn = panel.querySelector<HTMLButtonElement>("#photoRemove")!;
+  const note = panel.querySelector<HTMLElement>(".ed-photo-note")!;
+  // Our photo wins; without it guests see Poster's photo unless the owner hid it.
+  const renderPhoto = () => {
+    const fromPoster = !photo && !noPoster && posterSrc;
+    const src = photo?.url ?? (fromPoster ? posterSrc : null);
+    prev.innerHTML = src ? `<img src="${esc(src)}" alt="">` : "📷";
+    note.textContent = fromPoster ? at("poster_photo") : "";
+    const label = photo ? at("remove_photo") : fromPoster ? at("hide_poster_photo") : noPoster && posterSrc ? at("restore_poster_photo") : "";
+    removeBtn.textContent = label;
+    removeBtn.hidden = !label;
+  };
+  renderPhoto();
   panel.querySelector<HTMLInputElement>("#photoFile")!.addEventListener("change", async (e) => {
     const file = (e.target as HTMLInputElement).files?.[0];
     (e.target as HTMLInputElement).value = "";
@@ -93,18 +109,20 @@ export function openItemEditor(pid: number, onSaved: () => void): void {
       const { url } = await adminApi.uploadPhoto(cropped.data);
       photo = { url, blur: cropped.blur };
       photoChanged = true;
-      prev.innerHTML = `<img src="${esc(url)}" alt="">`;
-      removeBtn.hidden = false;
     } catch (err) {
-      prev.innerHTML = "📷";
       fail(err);
     }
+    renderPhoto();
   });
   removeBtn.addEventListener("click", () => {
-    photo = null;
-    photoChanged = true;
-    prev.innerHTML = "📷";
-    removeBtn.hidden = true;
+    if (photo) {
+      photo = null;
+      photoChanged = true;
+    } else {
+      noPoster = !noPoster;
+      noPosterChanged = true;
+    }
+    renderPhoto();
   });
 
   form.addEventListener("submit", async (e) => {
@@ -121,6 +139,7 @@ export function openItemEditor(pid: number, onSaved: () => void): void {
       soldOut: form.querySelector<HTMLInputElement>('input[name="soldOut"]')!.checked,
       upsell: [...new Set(fd.getAll("upsell").map(Number).filter(Boolean))],
       ...(photoChanged ? { photo: photo ? { url: photo.url, ...(photo.blur ? { blur: photo.blur } : {}) } : null } : {}),
+      ...(noPosterChanged ? { noPosterPhoto: noPoster } : {}),
     };
     const btn = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
     btn.disabled = true;

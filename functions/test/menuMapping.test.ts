@@ -5,7 +5,7 @@ import { categoryRecord, productRecord } from "./menuFakes.js";
 const HOST = "https://joinposter.com";
 
 describe("mapProduct", () => {
-  it("maps a tech card with spot prices in kopecks and the original photo", () => {
+  it("maps a tech card with spot prices in kopecks and both photo sizes", () => {
     expect(mapProduct(productRecord(), HOST)).toEqual({
       id: 101,
       name: "Капучино",
@@ -15,6 +15,7 @@ describe("mapProduct", () => {
       deleted: false,
       spots: { "1": { price: 6500, visible: true } },
       photo: "https://joinposter.com/upload/pos_cdb_1/menu/product_101_original.jpg",
+      photoSmall: "https://joinposter.com/upload/pos_cdb_1/menu/product_101.jpg",
       sortOrder: 3,
       weighted: false,
       variants: [],

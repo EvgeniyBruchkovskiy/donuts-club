@@ -108,6 +108,24 @@ describe("admin menu", () => {
     expect(menu.sections[0].items.map((i) => i.id)).toEqual([201, 101]);
   });
 
+  it("shows Poster's photo until the owner uploads one or hides it", async () => {
+    const h = harness();
+    await seededMenu(h);
+    const cookie = await adminCookie(h);
+    const photoOf = async () => ((await h.call("GET", "/api/menu")).body as PublicMenu).sections[0].items.find((i) => i.id === 101)?.photo;
+    expect(await photoOf()).toEqual({
+      url: "https://joinposter.com/upload/pos_cdb_1/menu/product_101_original.jpg",
+      thumb: "https://joinposter.com/upload/pos_cdb_1/menu/product_101.jpg",
+    });
+    const own = { url: `/api/photos/${"a".repeat(40)}.webp` };
+    await h.call("PATCH", "/api/admin/items/101", { cookie, admin: true, body: { photo: own } });
+    expect(await photoOf()).toEqual(own);
+    await h.call("PATCH", "/api/admin/items/101", { cookie, admin: true, body: { photo: null, noPosterPhoto: true } });
+    expect(await photoOf()).toBeUndefined();
+    await h.call("PATCH", "/api/admin/items/101", { cookie, admin: true, body: { noPosterPhoto: false } });
+    expect((await photoOf())?.thumb).toContain("product_101.jpg");
+  });
+
   it("stores WebP photos by hash and serves them with a long cache", async () => {
     const h = harness();
     const cookie = await adminCookie(h);

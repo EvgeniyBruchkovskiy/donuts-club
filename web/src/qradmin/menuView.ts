@@ -23,6 +23,13 @@ export function sectionTitle(s: MenuSection): string {
   return (adminLang() === "ru" ? s.title.ru : undefined) || s.title.uk;
 }
 
+/** What guests see in the row: our photo, else Poster's small copy unless the owner hid it. */
+export function rowPhoto(i: MenuItem): string | null {
+  if (i.photo) return i.photo.url;
+  const p = product(i.productId);
+  return !i.noPosterPhoto && p?.photo ? (p.photoSmall ?? p.photo) : null;
+}
+
 export function itemName(i: MenuItem): string {
   return i.title?.uk || product(i.productId)?.name || `#${i.productId}`;
 }
@@ -59,7 +66,7 @@ function rowHtml(i: MenuItem, opts: { drag: boolean; newList: boolean; showSecti
   return `<li class="m-item ${i.visible ? "" : "is-off"} ${i.soldOut ? "is-out" : ""}" data-pid="${i.productId}">
     ${opts.drag && owner ? `<span class="handle" aria-hidden="true">⋮⋮</span>` : ""}
     <button type="button" class="m-item-open" data-edit="${i.productId}" ${owner ? "" : "disabled"}>
-      <span class="thumb">${i.photo ? `<img src="${esc(i.photo.url)}" alt="" loading="lazy">` : ""}</span>
+      <span class="thumb">${rowPhoto(i) ? `<img src="${esc(rowPhoto(i)!)}" alt="" loading="lazy">` : ""}</span>
       <span class="m-item-text"><b>${esc(itemName(i))}</b>
         <small>${[renamed ? `Poster: ${esc(p!.name)}` : "", spotPrice(p), sec ? esc(sectionTitle(sec)) : "", ...flags.map((f) => `<em>${esc(f)}</em>`)].filter(Boolean).join(" · ")}</small></span>
     </button>

@@ -67,6 +67,7 @@ export function mapProduct(r: PosterProductRecord, photoHost: string): PosterPro
     deleted: false,
     spots: mapSpots(r.spots),
     photo: photoUrl(r.photo_origin || r.photo, photoHost),
+    photoSmall: photoUrl(r.photo || r.photo_origin, photoHost),
     sortOrder: num(r.sort_order),
     weighted: flag(r.weight_flag),
     variants: mapVariants(r.modifications),

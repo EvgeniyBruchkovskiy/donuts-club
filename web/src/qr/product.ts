@@ -28,7 +28,7 @@ export function openProduct(item: PublicItem): void {
     render: (body) => {
       const desc = pick(item.description);
       body.innerHTML = `
-        ${item.photo ? `<figure class="ps-photo">${photoHtml(item.photo, name, "eager")}</figure>` : ""}
+        ${item.photo ? `<figure class="ps-photo">${photoHtml(item.photo, name, "eager", "full")}</figure>` : ""}
         <div class="ps-head">
           <h2 class="ps-title">${esc(name)}</h2>
           ${badgesHtml(item.badges)}

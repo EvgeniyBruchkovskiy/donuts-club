@@ -50,7 +50,10 @@ export interface PosterProduct {
   deleted: boolean;
   /** Keyed by spot_id. */
   spots: Record<string, SpotPrice>;
+  /** Original upload (up to ~1000 px, often a heavy PNG). */
   photo: string | null;
+  /** Poster's own small copy (~300 px) for list thumbnails; missing in caches synced before it existed. */
+  photoSmall?: string | null;
   sortOrder: number;
   weighted: boolean;
   variants: ProductVariant[];
@@ -94,6 +97,8 @@ export type Badge = (typeof BADGES)[number];
 
 export interface MenuPhoto {
   url: string;
+  /** Smaller copy for list rows; absent when `url` is already small (our WebP uploads). */
+  thumb?: string;
   /** Tiny base64 WebP shown blurred while the photo loads. */
   blur?: string;
 }
@@ -112,7 +117,10 @@ export interface MenuItem {
   dismissed: boolean;
   title?: Partial<LocalizedText>;
   description?: Partial<LocalizedText>;
+  /** Our uploaded photo; without it the menu shows Poster's photo. */
   photo?: MenuPhoto;
+  /** The owner hid Poster's photo and has no photo of their own. */
+  noPosterPhoto?: boolean;
   badges: Badge[];
   /** "250 мл", "90 г". */
   portion?: string;

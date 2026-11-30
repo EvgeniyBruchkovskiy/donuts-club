@@ -168,6 +168,7 @@ const itemPatch = z
     portion: text(20),
     upsell: z.array(z.number().int().positive()).max(3),
     photo: z.object({ url: z.string().regex(/^\/api\/photos\/[a-f0-9]{40}\.webp$/), blur: z.string().max(4000).optional() }).nullable(),
+    noPosterPhoto: z.boolean(),
   })
   .partial();
 

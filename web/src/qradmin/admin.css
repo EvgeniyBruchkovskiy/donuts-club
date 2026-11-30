@@ -626,6 +626,13 @@ button.m-sec {
   display: grid;
   gap: 6px;
 }
+.ed-photo-note {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.ed-photo-note:empty {
+  display: none;
+}
 .ed-switches {
   display: flex;
   gap: 16px;
