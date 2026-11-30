@@ -1,6 +1,7 @@
 node_modules/
 dist/
 web/dist/
+web/posapp-dist/
 functions/lib/
 .firebase/
 *.log

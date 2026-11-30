@@ -52,6 +52,13 @@
         }
       },
       {
+        "source": "/api/pos/**",
+        "function": {
+          "functionId": "qrApi",
+          "region": "europe-central2"
+        }
+      },
+      {
         "source": "/api/payments/**",
         "function": {
           "functionId": "qrApi",

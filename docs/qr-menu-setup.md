@@ -60,6 +60,25 @@ Poster → **Доступ → Інтеграції → API** (або «Заст�
 
 Підпис: `verify = md5(account;object;object_id;action;[data;]time;secret)` — як у прикладі коду Poster (у тексті документації `time` пропущено, перевірити на першому справжньому вебхуку).
 
+## Стоп-лист на касі Poster
+
+Застосунок «Стоп-лист QR-меню» працює всередині каси Poster (POS-платформа). Бариста відкриває його з меню каси (☰ угорі праворуч) або на екрані замовлення («⋯» унизу ліворуч). Там видно розділи й товари QR-меню з перемикачами «Є / Немає». Позначка діє одразу, але лише в QR-меню: гість бачить «Немає в наявності» і не може замовити. На касі товар продається як завжди.
+
+- Код: `web/src/posapp/` (один JS-файл, збирається `npm --prefix web run build:posapp` у `web/posapp-dist/bundle.js`). Локальний перегляд з імітацією каси: `npm run dev -w web` → `/posapp-dev.html` (`?fail=0` — без інтернету).
+- Сервер: `GET /api/pos/stoplist`, `POST /api/pos/stoplist/{id}/on|off` (`functions/src/pos/stopList.ts`). Застосунок ходить через `Poster.makeRequest`: Poster підписує запит секретом застосунку (`X-Poster-Signature = md5(url + body + X-Poster-Time + secret)`), сервер перевіряє підпис тим самим `POSTER_APP_SECRET`, що й для вебхуків. Без правильного секрету — 403.
+
+Підключення (один раз):
+
+1. dev.joinposter.com → застосунок (той самий, що для вебхуків) → увімкнути **POS-платформу**. Взяти `application_id` і секрет.
+2. Секрет → `firebase functions:secrets:set POSTER_APP_SECRET` → задеплоїти `qrApi` (і `posterEvent`, якщо вебхуки вже йдуть).
+3. Завантажити застосунок у Poster (Cloud Shell, з кореня репозиторію):
+   ```bash
+   npm --prefix web run build:posapp
+   POSTER_APP_ID=<id> POSTER_APP_SECRET="$(gcloud secrets versions access latest --secret POSTER_APP_SECRET)" node scripts/poster-pos-upload.mjs
+   ```
+4. Підключити застосунок до акаунта Poster і перезапустити касу — з'явиться пункт «Стоп-лист QR-меню».
+5. За бажанням: `POSTER_ACCOUNT=<піддомен акаунта>` у `functions/.env` — тоді сервер прийматиме запити лише з нашого акаунта.
+
 ## Адміни
 
 ```bash

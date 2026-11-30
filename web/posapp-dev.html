@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Стоп-лист QR-меню — локальний перегляд</title>
+    <style>
+      body { margin: 0; padding: 16px; background: #e5e5ea; font-family: system-ui, sans-serif; }
+      #dev-icons button { margin: 0 8px 12px 0; padding: 8px 12px; }
+      #dev-title { margin: 0 0 8px; font-size: 15px; color: #3a3a3c; }
+      #app-container { background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.15); max-width: 100%; }
+    </style>
+  </head>
+  <body>
+    <div id="dev-icons"></div>
+    <p id="dev-title"></p>
+    <div id="app-container"></div>
+    <script type="module" src="/src/posapp/dev.ts"></script>
+  </body>
+</html>

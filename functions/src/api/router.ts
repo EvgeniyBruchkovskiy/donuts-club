@@ -2,6 +2,8 @@ import * as admin from "../admin/service.js";
 import { currentAdmin, SESSION_MS, sessionCookie } from "../admin/session.js";
 import { publicMenu } from "../menu/service.js";
 import { createOrder, getOrderForGuest, handlePaymentWebhook } from "../orders/service.js";
+import { setSoldOut, stopList } from "../pos/stopList.js";
+import { verifyPosRequest, type PosCaller } from "../poster/posRequest.js";
 import { parseWebhook, verifyWebhook, webhookKey } from "../poster/webhook.js";
 import type { QrDeps } from "./deps.js";
 import { ApiError } from "./errors.js";
@@ -48,6 +50,18 @@ async function posterWebhook(req: ApiRequest, deps: QrDeps): Promise<ApiResponse
   return json(200, { status: "accept" });
 }
 
+/** Our app on the Poster terminal: signed by Poster with the app secret (no cookies, no CORS). */
+function posCaller(req: ApiRequest, deps: QrDeps): PosCaller {
+  const qs = new URLSearchParams(Object.entries(req.query).filter((e): e is [string, string] => e[1] !== undefined)).toString();
+  const url = `${deps.config.publicOrigin}${req.path}${qs ? `?${qs}` : ""}`;
+  const caller = verifyPosRequest({ url, headers: req.headers, body: req.body, rawBody: req.rawBody, secret: deps.posterAppSecret, now: deps.now(), account: deps.config.posterAccount });
+  if (!caller) {
+    deps.log("warn", "pos request: bad signature", { path: req.path, account: req.headers["x-poster-url"] ?? null, hasTime: Boolean(req.headers["x-poster-time"]) });
+    throw new ApiError(403, "forbidden");
+  }
+  return caller;
+}
+
 type Route = { method: string; pattern: RegExp; handler: (req: ApiRequest, m: string[], deps: QrDeps) => Promise<ApiResponse> };
 type AdminRoute = { method: string; pattern: RegExp; owner?: boolean; handler: (req: ApiRequest, m: string[], a: admin.Admin, deps: QrDeps) => Promise<ApiResponse> };
 
@@ -79,6 +93,12 @@ const PUBLIC: Route[] = [
       if (!p) return json(404, { error: "not_found" });
       return { status: 200, headers: { "Content-Type": p.contentType, "Cache-Control": "public, max-age=31536000, immutable" }, bytes: p.bytes };
     },
+  },
+  { method: "GET", pattern: /^\/api\/pos\/stoplist$/, handler: async (req, _m, d) => (posCaller(req, d), ok(await stopList(d))) },
+  {
+    method: "POST",
+    pattern: /^\/api\/pos\/stoplist\/(\d+)\/(on|off)$/,
+    handler: async (req, m, d) => ok(await setSoldOut(Number(m[1]), m[2] === "on", posCaller(req, d), d)),
   },
   {
     method: "POST",

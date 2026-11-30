@@ -10,6 +10,8 @@ export interface QrConfig {
   publicOrigin: string;
   /** Bucket for menu photos (private; served through /api/photos). */
   photoBucket: string;
+  /** Poster account subdomain; when set, terminal requests from any other account are refused. */
+  posterAccount?: string;
 }
 
 export function qrConfig(env: Record<string, string | undefined> = process.env): QrConfig {
@@ -19,5 +21,6 @@ export function qrConfig(env: Record<string, string | undefined> = process.env):
     paymentsEnabled: env.PAYMENTS_ENABLED === "true",
     publicOrigin: (env.PUBLIC_ORIGIN || "https://donutsclub.kr.ua").replace(/\/$/, ""),
     photoBucket: env.MENU_PHOTO_BUCKET || env.SOCIAL_BUCKET || `${env.GCLOUD_PROJECT}-social`,
+    ...(env.POSTER_ACCOUNT ? { posterAccount: env.POSTER_ACCOUNT.trim() } : {}),
   };
 }

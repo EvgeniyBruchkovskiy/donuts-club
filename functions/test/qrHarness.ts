@@ -14,7 +14,7 @@ export const OPEN_AT = Date.parse("2026-11-30T08:00:00Z");
 export interface Harness {
   deps: QrDeps & { store: MemoryQrStore; poster: FakeMenuPoster; events: MemoryEventStore; photos: MemoryPhotoStore };
   clock: { t: number };
-  call: (method: string, path: string, opts?: { body?: unknown; query?: Record<string, string>; cookie?: string; admin?: boolean; ip?: string }) => ReturnType<typeof handleApi>;
+  call: (method: string, path: string, opts?: { body?: unknown; query?: Record<string, string>; cookie?: string; admin?: boolean; ip?: string; headers?: Record<string, string> }) => ReturnType<typeof handleApi>;
 }
 
 export function harness(config: Partial<QrConfig> = {}): Harness {
@@ -36,7 +36,7 @@ export function harness(config: Partial<QrConfig> = {}): Harness {
       method,
       path,
       query: opts.query ?? {},
-      headers: { ...(opts.cookie ? { cookie: opts.cookie } : {}), ...(opts.admin ? { "x-requested-with": "dc-admin" } : {}) },
+      headers: { ...(opts.cookie ? { cookie: opts.cookie } : {}), ...(opts.admin ? { "x-requested-with": "dc-admin" } : {}), ...opts.headers },
       body: opts.body,
       ipKey: opts.ip ?? "ip1",
       secure: true,
