@@ -1088,3 +1088,24 @@ button.m-sec {
     transition: none !important;
   }
 }
+
+/* new-order sound */
+.sound-btn[data-state="off"] {
+  color: var(--ink-2);
+}
+.sound-btn[data-state="locked"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  animation: sound-pulse 1.6s ease-in-out infinite;
+}
+@keyframes sound-pulse {
+  50% {
+    opacity: 0.7;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sound-btn[data-state="locked"] {
+    animation: none;
+  }
+}

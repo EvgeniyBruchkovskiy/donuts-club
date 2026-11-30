@@ -3,6 +3,7 @@ import { adminApi, AdminFailure, whenUnauthorized } from "./api";
 import { closePanel } from "./editor";
 import { adminLang, at, initAdminLang, setAdminLang, type AdminLang } from "./i18n";
 import { menuState, showMenu } from "./menuView";
+import { startOrderAlert, stopOrderAlert } from "./orderAlert";
 import { showOrders } from "./ordersView";
 import { showSettings } from "./settingsView";
 import { showTables } from "./tablesView";
@@ -40,6 +41,7 @@ function route(): void {
 }
 
 function showLogin(message?: string): void {
+  stopOrderAlert();
   $("#shell").hidden = true;
   $("#loginView").hidden = false;
   $("#loginTitle").textContent = at("title");
@@ -59,6 +61,7 @@ function enter(login: string, role: "owner" | "barista"): void {
   $("#shell").hidden = false;
   renderShell();
   route();
+  startOrderAlert();
 }
 
 $("#loginForm").addEventListener("submit", async (e) => {

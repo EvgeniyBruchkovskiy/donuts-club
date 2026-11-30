@@ -1,10 +1,11 @@
 import type { AdminOrder } from "../../../functions/src/api/contract";
 import { adminApi } from "./api";
 import { at, type AKey } from "./i18n";
+import { onTodayOrders, refreshNow } from "./orderAlert";
 import { $, esc, fail, kyivToday, money, timeShort, toast } from "./ui";
 
 const STATUSES = ["pending", "sent", "accepted", "ready", "done", "rejected", "failed"] as const;
-let timer = 0;
+let stopFeed: (() => void) | null = null;
 let day = "";
 let status = "";
 
@@ -24,10 +25,15 @@ function card(o: AdminOrder): string {
   </li>`;
 }
 
+function render(list: HTMLElement, orders: AdminOrder[]): void {
+  list.innerHTML = orders.length ? orders.map(card).join("") : `<li class="m-empty">${esc(at("no_orders"))}</li>`;
+}
+
+/** Today's feed follows the shared poll (the one that rings for new orders); other days and filters are fetched. */
 async function load(list: HTMLElement): Promise<void> {
+  if (day === kyivToday() && !status) return refreshNow();
   try {
-    const orders = await adminApi.orders(day, status || undefined);
-    list.innerHTML = orders.length ? orders.map(card).join("") : `<li class="m-empty">${esc(at("no_orders"))}</li>`;
+    render(list, await adminApi.orders(day, status || undefined));
   } catch (e) {
     fail(e);
   }
@@ -66,9 +72,11 @@ export function showOrders(root: HTMLElement): void {
     }
     void load(list);
   });
+  stopFeed?.();
+  stopFeed = onTodayOrders((orders) => {
+    if (!document.body.contains(list)) return stopFeed?.();
+    if (day !== kyivToday()) return;
+    render(list, status ? orders.filter((o) => o.status === status) : orders);
+  });
   void load(list);
-  clearInterval(timer);
-  timer = window.setInterval(() => {
-    if (!document.hidden && document.body.contains(list) && day === kyivToday()) void load(list);
-  }, 10_000);
 }
