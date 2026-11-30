@@ -364,8 +364,8 @@ export const approvalBot = onRequest({ secrets: [TG_APPROVAL_TOKEN], memory: "25
 
 const logFn = (level: "info" | "warn" | "error", message: string, data: Record<string, unknown>) => logger[level](message, data);
 /** monobank acquiring token; declared only once PAYMENTS_ENABLED=true (README → «Оплата онлайн»). */
-const MONOBANK_TOKEN = defineSecret("MONOBANK_TOKEN");
-const QR_SECRETS = qrConfig().paymentsEnabled ? [POSTER_TOKEN, POSTER_APP_SECRET, MONOBANK_TOKEN] : [POSTER_TOKEN, POSTER_APP_SECRET];
+const MONOBANK_TOKEN = qrConfig().paymentsEnabled ? defineSecret("MONOBANK_TOKEN") : null;
+const QR_SECRETS = MONOBANK_TOKEN ? [POSTER_TOKEN, POSTER_APP_SECRET, MONOBANK_TOKEN] : [POSTER_TOKEN, POSTER_APP_SECRET];
 
 function qrDeps(): QrDeps {
   const db = getFirestore();
@@ -387,7 +387,7 @@ function qrDeps(): QrDeps {
             return false;
           }
         },
-    ...(config.paymentsEnabled ? { payments: new MonobankProvider(MONOBANK_TOKEN.value()) } : {}),
+    ...(MONOBANK_TOKEN ? { payments: new MonobankProvider(MONOBANK_TOKEN.value()) } : {}),
     now: () => new Date(),
     log: logFn,
     randomId: (bytes) => randomBytes(bytes).toString("base64url"),
