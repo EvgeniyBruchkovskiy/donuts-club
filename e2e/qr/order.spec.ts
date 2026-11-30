@@ -54,6 +54,24 @@ test("an item that needs no choices is added straight from the card", async ({ p
   await expect(page.getByRole("status")).toContainText("Шоко бум");
 });
 
+test("tabs glide to their section and follow the scroll", async ({ page }) => {
+  await page.goto("/menu");
+  const current = page.locator(".tab[aria-current]");
+  await expect(current).toContainText("Кава");
+
+  await page.locator(".tab", { hasText: "Сінамони" }).click();
+  await expect(current).toContainText("Сінамони");
+  const stick = await page.evaluate(() => document.getElementById("top")!.offsetHeight + document.getElementById("tabs")!.offsetHeight);
+  await expect.poll(() => page.locator("#s-cinnamons").evaluate((el) => Math.round(el.getBoundingClientRect().top)), { timeout: 3000 }).toBe(stick + 12);
+  await expect(current).toContainText("Сінамони");
+
+  // The last section is too short to reach the tabs: at the bottom of the page it is still the current one.
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  await expect(current).toContainText("Не кава");
+  await page.evaluate(() => scrollTo(0, 0));
+  await expect(current).toContainText("Кава");
+});
+
 test("admin: owner places a new Poster product into a section", async ({ page }) => {
   await page.goto("/admin");
   await page.locator("#loginInput").fill("owner");
