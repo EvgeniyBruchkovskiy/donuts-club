@@ -120,7 +120,7 @@ export function renderMenu(root: HTMLElement): void {
             )
             .join("")}
         </ul>
-        ${owner ? `<button type="button" class="btn btn-ghost btn-sm" id="addSection">+ ${esc(at("add_section"))}</button><button type="button" class="m-sec m-sec-dim ${sel === DISMISSED && !q ? "is-active" : ""}" data-sec="${DISMISSED}">${esc(at("dismissed"))}<span class="count">${itemsOf(DISMISSED).length}</span></button>` : ""}
+        ${owner ? `<button type="button" class="btn btn-ghost btn-sm" id="addSection">+ ${esc(at("add_section"))}</button>${itemsOf(NEW).length ? `<button type="button" class="btn btn-ghost btn-sm" id="fromPoster" title="${esc(at("from_poster_hint"))}">${esc(at("from_poster_cats"))}</button>` : ""}<button type="button" class="m-sec m-sec-dim ${sel === DISMISSED && !q ? "is-active" : ""}" data-sec="${DISMISSED}">${esc(at("dismissed"))}<span class="count">${itemsOf(DISMISSED).length}</span></button>` : ""}
       </aside>
       <section class="m-main" aria-live="polite">
         <header class="m-main-head">
@@ -221,6 +221,17 @@ function bind(root: HTMLElement): void {
     await reload(root);
   });
   root.querySelector("#addSection")?.addEventListener("click", () => openSectionEditor(null, () => reload(root)));
+  root.querySelector<HTMLButtonElement>("#fromPoster")?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget as HTMLButtonElement;
+    btn.disabled = true;
+    try {
+      const r = await adminApi.sectionsFromPoster();
+      toast(at("from_poster_done", { s: r.sections, n: r.items }));
+    } catch (err) {
+      fail(err);
+    }
+    await reload(root);
+  });
   root.querySelector("#editSection")?.addEventListener("click", () => {
     const s = menuState.data!.sections.find((x) => x.id === sel);
     if (s) openSectionEditor(s, () => reload(root));

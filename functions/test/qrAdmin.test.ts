@@ -3,6 +3,7 @@ import type { AdminMenuData, AdminOrder, AdminTable, PublicMenu } from "../src/a
 import { hashPassword, verifyPassword } from "../src/admin/password.js";
 import { readCookie, sessionCookie } from "../src/admin/session.js";
 import { kyivDayStart } from "../src/admin/service.js";
+import { categoryRecord, productRecord } from "./menuFakes.js";
 import { adminCookie, harness, seededMenu } from "./qrHarness.js";
 
 const WEBP = "data:image/webp;base64," + Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(4), Buffer.from("WEBPVP8 "), Buffer.alloc(20)]).toString("base64");
@@ -97,6 +98,47 @@ describe("admin menu", () => {
     await h.call("DELETE", "/api/admin/sections/donuts", { cookie, admin: true });
     expect((await h.deps.store.getItem(201))?.sectionId).toBeNull();
     expect((await h.call("POST", "/api/admin/sections", { cookie, admin: true, body: { title: { uk: "" } } })).status).toBe(400);
+  });
+
+  it("makes sections from Poster categories and only adds what is new on a repeat", async () => {
+    const h = harness();
+    const spot = (price: string, visible = "1") => [{ spot_id: "1", price, visible }];
+    h.deps.poster.categories = [
+      categoryRecord({ category_id: "1", category_name: "Кава", sort_order: "2" }),
+      categoryRecord({ category_id: "2", category_name: "Донати", sort_order: "1" }),
+      categoryRecord({ category_id: "3", category_name: "Службове", category_hidden: "1" }),
+      categoryRecord({ category_id: "4", category_name: "Порожня" }),
+    ];
+    h.deps.poster.products = [
+      productRecord({ product_id: "101", product_name: "Лате", menu_category_id: "1", sort_order: "2", spots: spot("7000") }),
+      productRecord({ product_id: "102", product_name: "Еспресо", menu_category_id: "1", sort_order: "1", spots: spot("4000") }),
+      productRecord({ product_id: "201", product_name: "Шоко бум", menu_category_id: "2", type: "3", spots: spot("8000") }),
+      productRecord({ product_id: "202", product_name: "Не продається", menu_category_id: "2", type: "3", spots: spot("8000", "0") }),
+      productRecord({ product_id: "301", product_name: "Пакет", menu_category_id: "3", type: "3", spots: spot("100") }),
+    ];
+    const cookie = await adminCookie(h);
+    await h.call("POST", "/api/admin/sync", { cookie, admin: true });
+    const run = async () => (await h.call("POST", "/api/admin/sections/from-poster", { cookie, admin: true })).body as { sections: number; items: number };
+
+    expect(await run()).toEqual({ sections: 2, items: 3 });
+    const menu = (await h.call("GET", "/api/menu")).body as PublicMenu;
+    expect(menu.sections.map((s) => [s.title.uk, s.items.map((i) => i.id)])).toEqual([
+      ["Донати", [201]],
+      ["Кава", [102, 101]],
+    ]);
+    expect((await h.deps.store.getItem(202))?.sectionId).toBeNull();
+    expect((await h.deps.store.getItem(301))?.sectionId).toBeNull();
+
+    // The owner renames a section and hides a product; a new coffee arrives in Poster.
+    const coffee = (await h.deps.store.listSections()).find((s) => s.title.uk === "Кава")!;
+    await h.call("POST", "/api/admin/sections", { cookie, admin: true, body: { id: coffee.id, title: { uk: "Кава ☕" } } });
+    h.deps.poster.products.push(productRecord({ product_id: "103", product_name: "Флет вайт", menu_category_id: "1", sort_order: "9", spots: spot("7500") }));
+    await h.call("POST", "/api/admin/sync", { cookie, admin: true });
+    expect(await run()).toEqual({ sections: 0, items: 1 });
+    const after = (await h.call("GET", "/api/menu")).body as PublicMenu;
+    expect(after.sections.find((s) => s.id === coffee.id)).toMatchObject({ title: { uk: "Кава ☕" } });
+    expect(after.sections.find((s) => s.id === coffee.id)!.items.map((i) => i.id)).toEqual([102, 101, 103]);
+    expect(await run()).toEqual({ sections: 0, items: 0 });
   });
 
   it("orders items inside a section", async () => {

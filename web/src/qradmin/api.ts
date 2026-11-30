@@ -40,6 +40,7 @@ export const adminApi = {
   menu: () => req<AdminMenuData>("GET", "/api/admin/menu"),
   sync: () => req<{ status: string; products?: number; changed?: number; added?: number }>("POST", "/api/admin/sync"),
   saveSection: (s: Partial<MenuSection> & { title: MenuSection["title"] }) => req<MenuSection>("POST", "/api/admin/sections", s),
+  sectionsFromPoster: () => req<{ sections: number; items: number }>("POST", "/api/admin/sections/from-poster"),
   orderSections: (ids: string[]) => req("PUT", "/api/admin/sections/order", { ids }),
   deleteSection: (id: string) => req("DELETE", `/api/admin/sections/${id}`),
   patchItem: (id: number, patch: Record<string, unknown>) => req<MenuItem>("PATCH", `/api/admin/items/${id}`, patch),

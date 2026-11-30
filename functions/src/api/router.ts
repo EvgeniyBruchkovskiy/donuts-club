@@ -112,6 +112,7 @@ const ADMIN: AdminRoute[] = [
   { method: "GET", pattern: /^\/api\/admin\/menu$/, handler: async (_r, _m, _a, d) => ok(await admin.menuData(d)) },
   { method: "POST", pattern: /^\/api\/admin\/sync$/, handler: async (_r, _m, _a, d) => ok(await admin.runSync(d)) },
   { method: "POST", pattern: /^\/api\/admin\/sections$/, owner: true, handler: async (req, _m, _a, d) => ok(await admin.saveSection(req.body, d)) },
+  { method: "POST", pattern: /^\/api\/admin\/sections\/from-poster$/, owner: true, handler: async (_r, _m, _a, d) => ok(await admin.sectionsFromPoster(d)) },
   { method: "PUT", pattern: /^\/api\/admin\/sections\/order$/, owner: true, handler: async (req, _m, _a, d) => (await admin.orderSections(req.body, d), ok()) },
   { method: "DELETE", pattern: /^\/api\/admin\/sections\/([a-z0-9-]+)$/, owner: true, handler: async (_r, m, _a, d) => (await admin.deleteSection(m[1], d), ok()) },
   { method: "PATCH", pattern: /^\/api\/admin\/items\/(\d+)$/, handler: async (req, m, a, d) => ok(await admin.patchItem(a, Number(m[1]), req.body, d)) },

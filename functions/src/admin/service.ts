@@ -4,6 +4,8 @@ import type { QrDeps } from "../api/deps.js";
 import type { AdminMenuData, AdminOrder, AdminTable } from "../api/contract.js";
 import { ApiError, bad } from "../api/errors.js";
 import { BADGES, type AdminRole, type MenuItem, type MenuSection, type MenuSettings, type Order, type Table } from "../menu/model.js";
+import { availableInSpot } from "../poster/menuMapping.js";
+import { defaultSpot } from "../menu/publicMenu.js";
 import { forgetBuiltMenu } from "../menu/service.js";
 import { syncMenu } from "../menu/sync.js";
 import { isHhmm } from "../menu/time.js";
@@ -130,10 +132,59 @@ export async function saveSection(raw: unknown, deps: QrDeps): Promise<MenuSecti
     order: existing?.order ?? sections.reduce((m, s) => Math.max(m, s.order + 1), 0),
     visible: p.data.visible,
     ...(p.data.schedule ? { schedule: clean(p.data.schedule) } : {}),
+    ...(existing?.posterCategoryId !== undefined ? { posterCategoryId: existing.posterCategoryId } : {}),
   };
   await deps.store.saveSection(section);
   await menuChanged(deps);
   return section;
+}
+
+/**
+ * One section per Poster category that sells something in the spot, holding that category's
+ * unplaced products in Poster's order. Placed and hidden («Не показувати») items stay where they are,
+ * so running it again only adds what is new.
+ */
+export async function sectionsFromPoster(deps: QrDeps): Promise<{ sections: number; items: number }> {
+  const [sections, items, products, categories, index, settings] = await Promise.all([
+    deps.store.listSections(),
+    deps.store.listItems(),
+    deps.store.listProducts(),
+    deps.store.listCategories(),
+    deps.store.getSyncIndex(),
+    deps.store.getSettings(),
+  ]);
+  const spotId = defaultSpot(settings, index.spots);
+  const byId = new Map(products.map((p) => [p.id, p]));
+  const sold = (pid: number) => {
+    const p = byId.get(pid);
+    return p && (spotId === null ? !p.deleted && !p.hidden : availableInSpot(p, spotId)) ? p : null;
+  };
+  const waiting = items.filter((i) => i.sectionId === null && !i.dismissed && sold(i.productId));
+  const cats = categories
+    .filter((c) => !c.deleted && !c.hidden && waiting.some((i) => byId.get(i.productId)!.categoryId === c.id))
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, "uk"));
+
+  let order = sections.reduce((m, s) => Math.max(m, s.order + 1), 0);
+  let created = 0;
+  const placed: { productId: number; sectionId: string; order: number }[] = [];
+  for (const c of cats) {
+    let section = sections.find((s) => s.posterCategoryId === c.id);
+    if (!section) {
+      section = { id: deps.randomId(6).toLowerCase().replace(/[^a-z0-9]/g, "x"), title: { uk: c.name.trim().slice(0, 40) || `#${c.id}` }, order: order++, visible: true, posterCategoryId: c.id };
+      await deps.store.saveSection(section);
+      created++;
+    }
+    const sid = section.id;
+    let next = items.filter((i) => i.sectionId === sid).reduce((m, i) => Math.max(m, i.order + 1), 0);
+    waiting
+      .map((i) => byId.get(i.productId)!)
+      .filter((p) => p.categoryId === c.id)
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, "uk"))
+      .forEach((p) => placed.push({ productId: p.id, sectionId: sid, order: next++ }));
+  }
+  if (placed.length) await deps.store.saveItemOrder(placed);
+  if (created || placed.length) await menuChanged(deps);
+  return { sections: created, items: placed.length };
 }
 
 export async function deleteSection(id: string, deps: QrDeps): Promise<void> {

@@ -90,6 +90,8 @@ export interface MenuSection {
   order: number;
   visible: boolean;
   schedule?: SectionSchedule;
+  /** Created from this Poster category by «Розділи з категорій Poster»; a repeat import fills it again. */
+  posterCategoryId?: number;
 }
 
 export const BADGES = ["new", "hit", "spicy", "vegan", "seasonal"] as const;
