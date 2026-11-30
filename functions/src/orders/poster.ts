@@ -15,17 +15,22 @@ export function orderCode(id: string): string {
   return out;
 }
 
-/** Poster has no table field: the first line of the comment tells the barista where and how. */
+/**
+ * Poster has no table field: the first line of the comment tells the barista where and how, and the
+ * «QR-МЕНЮ» mark sets these orders apart from Glovo's in the till's online-order list.
+ */
 export function posterComment(order: Pick<Order, "id" | "type" | "tableName" | "comment" | "payment">): string {
   const where = order.type === "takeaway" ? "🥡 З собою" : order.tableName ? `🪑 ${order.tableName} · На місці` : "🍽 На місці";
   const paid = order.payment.method === "online" && order.payment.paid ? " · Оплачено онлайн" : "";
-  const head = `${where} · #${orderCode(order.id)}${paid}`;
+  const head = `📱 QR-МЕНЮ · ${where} · #${orderCode(order.id)}${paid}`;
   return order.comment ? `${head}\n💬 ${order.comment}` : head;
 }
 
 export function incomingOrder(order: Order): CreateIncomingOrderInput {
   return {
     spot_id: order.spotId,
+    // Glovo comes in as delivery (3); ours is «в закладі» (1) or «навинос» (2).
+    service_mode: order.type === "takeaway" ? 2 : 1,
     phone: `+${order.phone}`,
     ...(order.name ? { first_name: order.name } : {}),
     comment: posterComment(order),

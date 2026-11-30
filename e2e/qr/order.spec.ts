@@ -33,8 +33,9 @@ test("scan a table, add a coffee with modifiers, order, follow the status", asyn
   expect(mine).toBeGreaterThanOrEqual(0);
   expect(sent[mine]).toMatchObject({
     spot_id: 1,
+    service_mode: 1,
     phone: "+380991234567",
-    comment: `🪑 Стіл 5 · На місці · ${code}`,
+    comment: `📱 QR-МЕНЮ · 🪑 Стіл 5 · На місці · ${code}`,
     products: [{ product_id: 101, count: 1, modification: '[{"m":41,"a":1},{"m":17,"a":1}]' }],
   });
 

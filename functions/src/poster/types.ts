@@ -168,6 +168,8 @@ export interface CreateIncomingOrderInput {
   client_id?: number;
   first_name?: string;
   comment?: string;
+  /** 1 in the café, 2 takeaway, 3 delivery. */
+  service_mode?: 1 | 2 | 3;
   products: IncomingOrderProduct[];
   /** Only when paid online: type 1, sum in kopecks. */
   payment?: { type: 1; sum: number; currency: "UAH" };

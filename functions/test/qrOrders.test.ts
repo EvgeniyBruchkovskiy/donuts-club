@@ -104,7 +104,7 @@ describe("creating an order", () => {
       first_name: "Оля",
       products: [{ product_id: 101, count: 2, modification: '[{"m":143,"a":1},{"m":150,"a":1}]' }],
     });
-    expect(sent.comment).toBe(`🪑 Стіл 5 · На місці · #${o.code}\n💬 Без цукру`);
+    expect(sent.comment).toBe(`📱 QR-МЕНЮ · 🪑 Стіл 5 · На місці · #${o.code}\n💬 Без цукру`);
     expect(sent.payment).toBeUndefined();
   });
 
@@ -250,9 +250,9 @@ describe("Poster payload helpers", () => {
   it("formats the comment for the barista", () => {
     const code = orderCode("abcdefgh");
     expect(code).toMatch(/^[A-Z2-9]{4}$/);
-    expect(posterComment({ ...base, type: "takeaway" })).toBe(`🥡 З собою · #${code}`);
-    expect(posterComment({ ...base, type: "here" })).toBe(`🍽 На місці · #${code}`);
-    expect(posterComment({ ...base, type: "here", tableName: "Стіл 2" })).toBe(`🪑 Стіл 2 · На місці · #${code}`);
+    expect(posterComment({ ...base, type: "takeaway" })).toBe(`📱 QR-МЕНЮ · 🥡 З собою · #${code}`);
+    expect(posterComment({ ...base, type: "here" })).toBe(`📱 QR-МЕНЮ · 🍽 На місці · #${code}`);
+    expect(posterComment({ ...base, type: "here", tableName: "Стіл 2" })).toBe(`📱 QR-МЕНЮ · 🪑 Стіл 2 · На місці · #${code}`);
   });
 
   it("adds payment only for paid online orders, in kopecks", () => {
@@ -274,6 +274,8 @@ describe("Poster payload helpers", () => {
     expect(p.payment).toEqual({ type: 1, sum: 8000, currency: "UAH" });
     expect(p.products[0]).toEqual({ product_id: 201, count: 1, modificator_id: 7 });
     expect(p.comment).toContain("Оплачено онлайн");
+    expect(p.service_mode).toBe(2);
+    expect(incomingOrder({ ...o, type: "here", payment: { method: "till" } }).service_mode).toBe(1);
   });
 
   it("formats Poster date-times in Kyiv time", () => {
