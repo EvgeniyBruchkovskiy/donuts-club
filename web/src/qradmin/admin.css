@@ -733,22 +733,22 @@ button.m-sec {
   padding: 14px;
   display: grid;
   gap: 8px;
-  border-left: 4px solid var(--line);
+  border: 2px solid var(--line);
 }
 .o-card.st-sent,
 .o-card.st-pending {
-  border-left-color: var(--accent);
+  border-color: var(--accent);
 }
 .o-card.st-accepted {
-  border-left-color: #f5a623;
+  border-color: #f5a623;
 }
 .o-card.st-ready,
 .o-card.st-done {
-  border-left-color: var(--ok);
+  border-color: var(--ok);
 }
 .o-card.st-failed,
 .o-card.st-rejected {
-  border-left-color: var(--warn);
+  border-color: var(--warn);
 }
 .o-card header {
   display: flex;
