@@ -3,12 +3,13 @@ import type { PublicItem, PublicSection } from "../../../functions/src/api/contr
 import { openState } from "../../../functions/src/menu/time";
 import { api, ApiFailure } from "./api";
 import { openCart } from "./checkout";
-import { esc, money, storage } from "./format";
+import { esc, money, reducedMotion, storage } from "./format";
 import { dayName, initLang, LANG_LABEL, LANGS, lang, pick, setLang, t, type Lang } from "./i18n";
 import { openProduct } from "./product";
 import { closeSheet, isSheetOpen } from "./sheet";
 import { onNavigate } from "./nav";
 import { LAST_KEY, quickAdd, state, visibleSections, type LastOrder } from "./state";
+import { activeIndex, centredLeft } from "./spy";
 import { showStatus } from "./status";
 import { badgesHtml, bumpCart, photoHtml, renderCartBar, toast } from "./ui";
 
@@ -88,6 +89,8 @@ function matches(item: PublicItem, q: string): boolean {
     .every((w) => hay.includes(w));
 }
 
+const PLUS_SVG = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>`;
+
 function cardHtml(item: PublicItem, icon?: string): string {
   const name = pick(item.name);
   const desc = pick(item.description);
@@ -102,9 +105,21 @@ function cardHtml(item: PublicItem, icon?: string): string {
     </div>
     <div class="card-media">
       ${item.photo ? photoHtml(item.photo, "") : `<span class="ph ph-empty" aria-hidden="true">${esc(icon ?? "🍩")}</span>`}
-      ${item.soldOut || !state.menu!.settings.ordersEnabled ? "" : `<button type="button" class="plus" data-add="${item.id}" aria-label="${esc(`${t("add")}: ${name}`)}">+</button>`}
+      ${item.soldOut || !state.menu!.settings.ordersEnabled ? "" : `<button type="button" class="plus" data-add="${item.id}" aria-label="${esc(`${t("add")}: ${name}`)}">${PLUS_SVG}</button>`}
     </div>
   </article>`;
+}
+
+function sectionHtml(s: PublicSection): string {
+  const id = esc(s.id);
+  return `<section class="sec" id="s-${id}" aria-labelledby="h-${id}">
+    <header class="sec-head">
+      ${s.icon ? `<span class="sec-icon" aria-hidden="true">${esc(s.icon)}</span>` : ""}
+      <h2 class="sec-title" id="h-${id}" tabindex="-1">${esc(pick(s.title))}</h2>
+      <span class="sec-count" aria-hidden="true">${s.items.length}</span>
+    </header>
+    <div class="cards">${s.items.map((i) => cardHtml(i, s.icon)).join("")}</div>
+  </section>`;
 }
 
 function renderMenu(): void {
@@ -113,48 +128,128 @@ function renderMenu(): void {
     .map((s) => ({ ...s, items: s.items.filter((i) => matches(i, q)) }))
     .filter((s) => s.items.length);
 
-  $("#tabs").innerHTML = q
+  const bar = $("#tabs");
+  bar.innerHTML = q
     ? ""
-    : sections.map((s, i) => `<a class="tab" href="#s-${esc(s.id)}" data-tab="${esc(s.id)}" ${i === 0 ? 'aria-current="true"' : ""}>${s.icon ? `<span aria-hidden="true">${esc(s.icon)}</span>` : ""}${esc(pick(s.title))}</a>`).join("");
-  $("#tabs").hidden = Boolean(q) || sections.length < 2;
+    : `<div class="tabs-in">${sections.map((s) => `<a class="tab" href="#s-${esc(s.id)}" data-tab="${esc(s.id)}">${s.icon ? `<span class="tab-icon" aria-hidden="true">${esc(s.icon)}</span>` : ""}<span>${esc(pick(s.title))}</span></a>`).join("")}</div>`;
+  bar.hidden = Boolean(q) || sections.length < 2;
+  activeId = "";
 
   $("#menu").innerHTML =
     (q ? "" : notices() + repeatCard()) +
-    (sections.length
-      ? sections
-          .map(
-            (s: PublicSection) => `<section class="sec" id="s-${esc(s.id)}" aria-labelledby="h-${esc(s.id)}">
-              <h2 class="sec-title" id="h-${esc(s.id)}">${esc(pick(s.title))}</h2>
-              <div class="cards">${s.items.map((i) => cardHtml(i, s.icon)).join("")}</div>
-            </section>`,
-          )
-          .join("")
-      : `<p class="empty">${esc(q ? t("search_empty") : t("loading"))}</p>`);
-  scrollSpy();
+    (sections.length ? sections.map(sectionHtml).join("") : `<p class="empty">${esc(q ? t("search_empty") : t("loading"))}</p>`);
+  measureStick();
+  spyNow(false);
   renderCartBar();
 }
 
-let spy: IntersectionObserver | null = null;
-function scrollSpy(): void {
-  spy?.disconnect();
+/* ---------- tabs and scroll-spy ---------- */
+
+let activeId = "";
+/** A tab was tapped and the page is gliding to its section: the spy keeps quiet until it settles. */
+let jumping = false;
+let settleTimer = 0;
+let spyFrame = 0;
+
+/** Height of the sticky header plus the tab bar. */
+function stickHeight(): number {
   const tabs = $("#tabs");
-  const visible = new Map<string, number>();
-  spy = new IntersectionObserver(
-    (entries) => {
-      for (const e of entries) visible.set(e.target.id, e.isIntersecting ? e.intersectionRect.top : Infinity);
-      const top = [...visible.entries()].filter(([, v]) => v !== Infinity).sort((a, b) => a[1] - b[1])[0];
-      if (!top) return;
-      const id = top[0].slice(2);
-      tabs.querySelectorAll<HTMLElement>(".tab").forEach((tab) => {
-        const on = tab.dataset.tab === id;
-        if (on) tab.setAttribute("aria-current", "true");
-        else tab.removeAttribute("aria-current");
-        if (on) tab.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
-      });
+  return $("#top").offsetHeight + (tabs.hidden || document.body.classList.contains("is-status") ? 0 : tabs.offsetHeight);
+}
+
+function measureStick(): void {
+  const root = document.documentElement.style;
+  root.setProperty("--head", `${$("#top").offsetHeight}px`);
+  root.setProperty("--stick", `${stickHeight()}px`);
+}
+
+function setActive(id: string, smooth: boolean): void {
+  if (id === activeId) return;
+  activeId = id;
+  const bar = $("#tabs");
+  const row = bar.querySelector<HTMLElement>(".tabs-in");
+  let on: HTMLElement | null = null;
+  for (const tab of bar.querySelectorAll<HTMLElement>(".tab")) {
+    if (tab.dataset.tab === id) {
+      tab.setAttribute("aria-current", "location");
+      on = tab;
+    } else tab.removeAttribute("aria-current");
+  }
+  // Only the bar scrolls sideways here; scrollIntoView would also cancel the page's own smooth scroll.
+  if (on && row) row.scrollTo({ left: centredLeft(on.offsetLeft, on.offsetWidth, row.clientWidth, row.scrollWidth), behavior: smooth && !reducedMotion() ? "smooth" : "auto" });
+}
+
+function spyNow(smooth = true): void {
+  spyFrame = 0;
+  if (jumping || $("#tabs").hidden || document.body.classList.contains("is-status")) return;
+  const secs = [...document.querySelectorAll<HTMLElement>("#menu .sec")];
+  const root = document.documentElement;
+  const i = activeIndex({
+    tops: secs.map((s) => s.getBoundingClientRect().top),
+    stick: stickHeight(),
+    viewport: innerHeight,
+    remain: root.scrollHeight - innerHeight - scrollY,
+  });
+  if (i >= 0) setActive(secs[i].id.slice(2), smooth);
+}
+
+function endJump(): void {
+  jumping = false;
+  clearTimeout(settleTimer);
+}
+
+function jumpTo(id: string, byKeyboard: boolean): void {
+  const target = document.getElementById(`s-${id}`);
+  if (!target) return;
+  setActive(id, true);
+  jumping = true;
+  clearTimeout(settleTimer);
+  settleTimer = window.setTimeout(endJump, 300);
+  const max = document.documentElement.scrollHeight - innerHeight;
+  const y = Math.max(0, Math.min(max, target.getBoundingClientRect().top + scrollY - stickHeight() - 12));
+  scrollTo({ top: y, behavior: reducedMotion() ? "auto" : "smooth" });
+  if (byKeyboard) target.querySelector<HTMLElement>(".sec-title")?.focus({ preventScroll: true });
+  target.classList.remove("is-target");
+  void target.offsetWidth;
+  target.classList.add("is-target");
+  window.setTimeout(() => target.classList.remove("is-target"), 1100);
+}
+
+function bindSpy(): void {
+  addEventListener(
+    "scroll",
+    () => {
+      if (jumping) {
+        clearTimeout(settleTimer);
+        settleTimer = window.setTimeout(endJump, 140);
+      } else if (!spyFrame) spyFrame = requestAnimationFrame(() => spyNow());
     },
-    { rootMargin: "-120px 0px -55% 0px" },
+    { passive: true },
   );
-  document.querySelectorAll(".sec").forEach((s) => spy!.observe(s));
+  // The guest grabbing the page mid-glide takes over from the tap.
+  for (const ev of ["wheel", "touchstart", "keydown"]) addEventListener(ev, () => jumping && endJump(), { passive: true });
+  addEventListener("resize", () => {
+    measureStick();
+    spyNow(false);
+  });
+  const tabs = $("#tabs");
+  tabs.addEventListener("click", (e) => {
+    const a = (e.target as HTMLElement).closest<HTMLAnchorElement>(".tab");
+    if (!a) return;
+    e.preventDefault();
+    jumpTo(a.dataset.tab!, e.detail === 0);
+  });
+  // A mouse wheel over the bar scrolls it sideways on desktop.
+  tabs.addEventListener(
+    "wheel",
+    (e) => {
+      const row = tabs.querySelector<HTMLElement>(".tabs-in");
+      if (!row || Math.abs(e.deltaY) <= Math.abs(e.deltaX) || row.scrollWidth <= row.clientWidth) return;
+      e.preventDefault();
+      row.scrollLeft += e.deltaY;
+    },
+    { passive: false },
+  );
 }
 
 function addQuick(id: number): void {
@@ -184,41 +279,62 @@ function bindMenu(): void {
       openCart();
     }
   });
-  $("#tabs").addEventListener("click", (e) => {
-    const a = (e.target as HTMLElement).closest<HTMLAnchorElement>(".tab");
-    if (!a) return;
-    e.preventDefault();
-    const target = document.getElementById(`s-${a.dataset.tab}`);
-    const y = (target?.getBoundingClientRect().top ?? 0) + scrollY - ($("#top").offsetHeight + $("#tabs").offsetHeight) - 8;
-    scrollTo({ top: y, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  });
-  $("#searchBtn").addEventListener("click", () => {
-    $("#searchRow").hidden = false;
-    $("#searchInput").focus();
-  });
-  $("#searchClose").addEventListener("click", () => {
+  /**
+   * Show or hide the search row. The row pushes the menu down by its height, so what was under the tabs
+   * stays under them; browsers with scroll anchoring would otherwise hide it behind the taller header.
+   */
+  const toggleSearchRow = (open: boolean) => {
+    const y = scrollY;
+    $("#searchRow").hidden = !open;
+    $("#searchBtn").setAttribute("aria-expanded", String(open));
+    measureStick();
+    if (scrollY !== y) scrollTo({ top: y, behavior: "instant" });
+  };
+  const closeSearch = () => {
+    const had = state.query.trim() !== "";
     state.query = "";
     $<HTMLInputElement>("#searchInput").value = "";
-    $("#searchRow").hidden = true;
-    renderMenu();
+    toggleSearchRow(false);
+    if (had) {
+      renderMenu();
+      scrollTo({ top: 0 });
+    }
+    $("#searchBtn").focus({ preventScroll: true });
+  };
+  $("#searchBtn").addEventListener("click", () => {
+    if (!$("#searchRow").hidden) return closeSearch();
+    toggleSearchRow(true);
+    $("#searchInput").focus({ preventScroll: true });
+  });
+  $("#searchClose").addEventListener("click", closeSearch);
+  $("#searchInput").addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeSearch();
+    else if (e.key === "Enter") (e.target as HTMLInputElement).blur();
   });
   $("#searchInput").addEventListener("input", (e) => {
     state.query = (e.target as HTMLInputElement).value;
     renderMenu();
     scrollTo({ top: 0 });
   });
-  $("#langBtn").addEventListener("click", () => {
-    const menu = $("#langMenu");
-    menu.hidden = !menu.hidden;
-    $("#langBtn").setAttribute("aria-expanded", String(!menu.hidden));
+  const setLangMenu = (open: boolean) => {
+    $("#langMenu").hidden = !open;
+    $("#langBtn").setAttribute("aria-expanded", String(open));
+  };
+  $("#langBtn").addEventListener("click", () => setLangMenu($("#langMenu").hidden === true));
+  document.addEventListener("click", (e) => {
+    if (!$("#langMenu").hidden && !(e.target as HTMLElement).closest(".lang")) setLangMenu(false);
+  });
+  $(".lang").addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || $("#langMenu").hidden) return;
+    setLangMenu(false);
+    $("#langBtn").focus();
   });
   $("#langMenu").innerHTML = LANGS.map((l) => `<button type="button" role="menuitemradio" data-lang="${l}">${LANG_LABEL[l]}</button>`).join("");
   $("#langMenu").addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-lang]");
     if (!b) return;
     setLang(b.dataset.lang as Lang);
-    $("#langMenu").hidden = true;
-    $("#langBtn").setAttribute("aria-expanded", "false");
+    setLangMenu(false);
     rerender();
   });
   $("#cartbar").addEventListener("click", () => openCart());
@@ -267,4 +383,5 @@ window.addEventListener("popstate", () => {
 initLang();
 onNavigate(rerender);
 bindMenu();
+bindSpy();
 void load();

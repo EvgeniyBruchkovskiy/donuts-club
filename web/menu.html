@@ -9,7 +9,7 @@
 <link rel="icon" href="/favicon.ico" sizes="48x48" />
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)" />
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
 <script type="module" src="/src/qr/main.ts"></script>
 </head>
@@ -22,7 +22,7 @@
         <p class="brand-name" id="brandName">DONUTS CLUB</p>
         <p class="brand-status" id="brandStatus"><span class="sk sk-status"></span></p>
       </div>
-      <button type="button" class="icon-btn" id="searchBtn" aria-label="Пошук">
+      <button type="button" class="icon-btn" id="searchBtn" aria-label="Пошук" aria-controls="searchRow" aria-expanded="false">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       </button>
       <div class="lang">
@@ -38,12 +38,16 @@
   <nav class="tabs" id="tabs" aria-label="Розділи меню"></nav>
   <main class="menu" id="menu" aria-busy="false">
     <div class="skel" aria-hidden="true">
-      <span class="sk sk-title"></span>
-      <div class="sk-card"><span class="sk sk-text"></span><span class="sk sk-img"></span></div>
-      <div class="sk-card"><span class="sk sk-text"></span><span class="sk sk-img"></span></div>
-      <div class="sk-card"><span class="sk sk-text"></span><span class="sk sk-img"></span></div>
-      <span class="sk sk-title"></span>
-      <div class="sk-card"><span class="sk sk-text"></span><span class="sk sk-img"></span></div>
+      <div class="sk-sec">
+        <span class="sk sk-title"></span>
+        <div class="sk-card"><span class="sk sk-text"></span><span class="sk sk-img"></span></div>
+        <div class="sk-card"><span class="sk sk-text"></span><span class="sk sk-img"></span></div>
+        <div class="sk-card"><span class="sk sk-text"></span><span class="sk sk-img"></span></div>
+      </div>
+      <div class="sk-sec">
+        <span class="sk sk-title"></span>
+        <div class="sk-card"><span class="sk sk-text"></span><span class="sk sk-img"></span></div>
+      </div>
     </div>
   </main>
   <button type="button" class="cartbar" id="cartbar" hidden>
