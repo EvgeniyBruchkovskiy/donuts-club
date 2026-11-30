@@ -148,6 +148,8 @@ function renderMenu(): void {
 let activeId = "";
 /** A tab was tapped and the page is gliding to its section: the spy keeps quiet until it settles. */
 let jumping = false;
+/** Where the tapped section's glide ends. */
+let jumpY = 0;
 let settleTimer = 0;
 let spyFrame = 0;
 
@@ -196,6 +198,9 @@ function spyNow(smooth = true): void {
 function endJump(): void {
   jumping = false;
   clearTimeout(settleTimer);
+  // Still where the tap sent us: keep the tapped tab, even if the page bottomed out before its section
+  // reached the top. Moved on in the meantime: let the spy catch up.
+  if (Math.abs(scrollY - jumpY) > 2) spyNow();
 }
 
 function jumpTo(id: string, byKeyboard: boolean): void {
@@ -207,6 +212,7 @@ function jumpTo(id: string, byKeyboard: boolean): void {
   settleTimer = window.setTimeout(endJump, 300);
   const max = document.documentElement.scrollHeight - innerHeight;
   const y = Math.max(0, Math.min(max, target.getBoundingClientRect().top + scrollY - stickHeight() - 12));
+  jumpY = y;
   scrollTo({ top: y, behavior: reducedMotion() ? "auto" : "smooth" });
   if (byKeyboard) target.querySelector<HTMLElement>(".sec-title")?.focus({ preventScroll: true });
   target.classList.remove("is-target");
