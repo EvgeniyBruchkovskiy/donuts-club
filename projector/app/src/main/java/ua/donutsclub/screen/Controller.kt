@@ -1,0 +1,152 @@
+package ua.donutsclub.screen
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+
+object Controller {
+    const val IDLE_TIMEOUT_MS = 20 * 60 * 1000L
+    private const val MEGOGO_PACKAGE = "com.megogo.application"
+    private val HDMI_COMPONENT = ComponentName("com.softwinner.awlivetv", "com.softwinner.awlivetv.MainActivity")
+
+    @Volatile
+    var mode: Mode = Mode.IDLE
+        private set
+
+    @Volatile
+    var ps4: Ps4State = Ps4State.UNKNOWN
+        private set
+
+    @Volatile
+    var hdmiSignal: Boolean? = null
+        private set
+
+    val ps4View: Ps4State
+        get() = if (mode == Mode.PS && hdmiSignal == true) Ps4State.AWAKE else ps4
+
+    @Volatile
+    private var lastActivityAt: Long = SystemClock.elapsedRealtime()
+
+    private lateinit var app: Context
+    private val main = Handler(Looper.getMainLooper())
+    private var overlay: PsOverlay? = null
+
+    fun init(context: Context) {
+        if (!::app.isInitialized) app = context.applicationContext
+    }
+
+    fun touch() {
+        lastActivityAt = SystemClock.elapsedRealtime()
+    }
+
+    fun setMode(target: Mode) {
+        mode = target
+        hdmiSignal = null
+        touch()
+        main.post {
+            when (target) {
+                Mode.IDLE -> {
+                    hideOverlay()
+                    openIdle()
+                }
+                Mode.PS -> {
+                    openHdmi()
+                    updateOverlay()
+                }
+                Mode.KINO -> {
+                    hideOverlay()
+                    openMegogo()
+                }
+            }
+        }
+    }
+
+    fun onIdleVisible() {
+        mode = Mode.IDLE
+        hdmiSignal = null
+        touch()
+        main.post { hideOverlay() }
+    }
+
+    fun onPs4State(state: Ps4State) {
+        ps4 = state
+        if (mode == Mode.PS && state == Ps4State.AWAKE) touch()
+        main.post { updateOverlay() }
+    }
+
+    fun onHdmiSignal(present: Boolean) {
+        if (mode != Mode.PS) return
+        hdmiSignal = present
+        if (present) touch()
+        main.post { updateOverlay() }
+    }
+
+    fun checkIdleTimeout() {
+        if (secondsToIdle() == 0) setMode(Mode.IDLE)
+    }
+
+    fun secondsToIdle(): Int {
+        if (mode == Mode.IDLE) return -1
+        if (mode == Mode.PS && hdmiSignal == null && ps4 != Ps4State.AWAKE && ps4 != Ps4State.STANDBY) return -1
+        val left = IDLE_TIMEOUT_MS - (SystemClock.elapsedRealtime() - lastActivityAt)
+        return if (left <= 0) 0 else (left / 1000).toInt().coerceAtLeast(1)
+    }
+
+    fun shutdown() {
+        main.post { hideOverlay() }
+    }
+
+    private fun updateOverlay() {
+        if (needsPsHint()) showOverlay() else hideOverlay()
+    }
+
+    private fun needsPsHint(): Boolean {
+        if (mode != Mode.PS) return false
+        return when (hdmiSignal) {
+            true -> false
+            false -> true
+            null -> ps4 == Ps4State.STANDBY
+        }
+    }
+
+    private fun showOverlay() {
+        if (!::app.isInitialized) return
+        val current = overlay ?: PsOverlay(app).also { overlay = it }
+        current.show()
+    }
+
+    private fun hideOverlay() {
+        overlay?.hide()
+    }
+
+    private fun openIdle() {
+        launch(
+            Intent(app, IdleActivity::class.java).addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
+        )
+    }
+
+    private fun openHdmi() {
+        launch(Intent().setComponent(HDMI_COMPONENT).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    private fun openMegogo() {
+        val pm = app.packageManager
+        val intent = pm.getLeanbackLaunchIntentForPackage(MEGOGO_PACKAGE)
+            ?: pm.getLaunchIntentForPackage(MEGOGO_PACKAGE)
+            ?: return
+        launch(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    private fun launch(intent: Intent) {
+        if (!::app.isInitialized) return
+        try {
+            app.startActivity(intent)
+        } catch (_: Exception) {
+        }
+    }
+}
