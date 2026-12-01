@@ -3,7 +3,7 @@ import type { CreateClientInput, PosterApi, PosterClientRecord, PosterTransactio
 import { walletConfig } from "../src/wallet/config.js";
 import type { PushResult, WalletDeps } from "../src/wallet/service.js";
 import type { WalletPass, WalletStore } from "../src/wallet/store.js";
-import { canClaim, type CacheEntry, type Feedback, type GameTicket, type LedgerEntry, type LedgerOutcome, type LedgerStatus, type ProjectorCommand, type ProjectorMode, type ProjectorState, type Profile, type RateWindow, type Store } from "../src/store.js";
+import { appendRemote, canClaim, type CacheEntry, type Feedback, type GameTicket, type LedgerEntry, type LedgerOutcome, type LedgerStatus, type ProjectorCommand, type ProjectorMode, type ProjectorState, type Profile, type RateWindow, type RemoteEvent, type RemoteInput, type Store } from "../src/store.js";
 
 export function client(over: Partial<PosterClientRecord> = {}): PosterClientRecord {
   return {
@@ -173,6 +173,11 @@ export class MemoryStore implements Store {
     const command: ProjectorCommand = { mode, seq: (this.projector.command?.seq ?? 0) + 1, at: now };
     this.projector = { ...this.projector, command };
     return { ...command };
+  }
+  remote: { seq: number; events: RemoteEvent[]; at: Date } | null = null;
+  async pushRemote(input: RemoteInput, now: Date) {
+    this.remote = { ...appendRemote(this.remote, input), at: now };
+    return this.remote.seq;
   }
 }
 

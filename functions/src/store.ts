@@ -81,6 +81,15 @@ export interface ProjectorState {
   command: ProjectorCommand | null;
 }
 
+export const REMOTE_KEYS = ["up", "down", "left", "right", "ok", "back", "playpause", "forward", "rewind", "volup", "voldown"] as const;
+export type RemoteKey = (typeof REMOTE_KEYS)[number];
+export type RemoteInput = { key: RemoteKey } | { text: string };
+export type RemoteEvent = RemoteInput & { seq: number };
+
+export function isRemoteKey(v: unknown): v is RemoteKey {
+  return typeof v === "string" && (REMOTE_KEYS as readonly string[]).includes(v);
+}
+
 export function isProjectorMode(v: unknown): v is ProjectorMode {
   return typeof v === "string" && (PROJECTOR_MODES as readonly string[]).includes(v);
 }
@@ -116,6 +125,17 @@ export interface Store {
   setFeedbackHidden(id: string, hidden: boolean): Promise<boolean>;
   getProjector(): Promise<ProjectorState>;
   sendProjectorCommand(mode: ProjectorMode, now: Date): Promise<ProjectorCommand>;
+  pushRemote(input: RemoteInput, now: Date): Promise<number>;
+}
+
+export const REMOTE_HISTORY = 20;
+
+export function appendRemote(prev: unknown, input: RemoteInput): { seq: number; events: RemoteEvent[] } {
+  const p = prev && typeof prev === "object" ? (prev as { seq?: unknown; events?: unknown }) : {};
+  const last = Number(p.seq);
+  const seq = (Number.isSafeInteger(last) && last > 0 ? last : 0) + 1;
+  const kept = Array.isArray(p.events) ? (p.events as RemoteEvent[]).slice(-(REMOTE_HISTORY - 1)) : [];
+  return { seq, events: [...kept, { ...input, seq }] };
 }
 
 /** Fixed-window limiter step (pure — unit tested). */

@@ -1,5 +1,5 @@
 import { Timestamp, type Firestore } from "firebase-admin/firestore";
-import { canClaim, isProjectorMode, isPs4State, type CacheEntry, type Feedback, type GameTicket, type LedgerEntry, type LedgerOutcome, type LedgerStatus, type ProjectorCommand, type ProjectorMode, type ProjectorState, type ProjectorStatus, type Profile, type RateWindow, type Store } from "./store.js";
+import { appendRemote, canClaim, isProjectorMode, isPs4State, type CacheEntry, type Feedback, type GameTicket, type LedgerEntry, type LedgerOutcome, type LedgerStatus, type ProjectorCommand, type ProjectorMode, type ProjectorState, type ProjectorStatus, type Profile, type RateWindow, type RemoteInput, type Store } from "./store.js";
 
 // Collections (all closed to clients by firestore.rules; Admin SDK bypasses rules):
 //   profiles/{uid}          uid → Poster client_id
@@ -124,6 +124,16 @@ export class FirestoreStore implements Store {
       const command: ProjectorCommand = { mode, seq: (Number.isSafeInteger(prev) && prev > 0 ? prev : 0) + 1, at: now };
       tx.set(ref, { command: { ...command, at: Timestamp.fromDate(now) } }, { merge: true });
       return command;
+    });
+  }
+
+  async pushRemote(input: RemoteInput, now: Date): Promise<number> {
+    const ref = this.db.doc(PROJECTOR_DOC);
+    return this.db.runTransaction(async (tx) => {
+      const s = await tx.get(ref);
+      const next = appendRemote(s.exists ? s.get("remote") : null, input);
+      tx.set(ref, { remote: { ...next, at: Timestamp.fromDate(now) } }, { merge: true });
+      return next.seq;
     });
   }
 }

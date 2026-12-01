@@ -1,7 +1,7 @@
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import { resolve } from "node:path";
 
-const PAGES = ["account", "feedback", "kids", "staff", "game", "privacy", "menu", "admin"];
+const PAGES = ["account", "feedback", "kids", "staff", "game", "privacy", "menu", "admin", "pult"];
 
 /** Dev/preview: serve /account, /menu, /t/{token}, /order/{id}… like Firebase Hosting's cleanUrls and rewrites do. */
 const cleanUrls = (): Plugin => {

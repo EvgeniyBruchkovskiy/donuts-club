@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Пульт кіно — DONUTS CLUB</title>
+<meta name="robots" content="noindex, nofollow" />
+<link rel="icon" href="/favicon.ico" sizes="48x48" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<meta name="theme-color" content="#FF6FA6" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Baloo+2:wght@500;600;700;800&display=swap" rel="stylesheet">
+<script type="module" src="/src/pult/main.ts"></script>
+</head>
+<body class="acc-page">
+<header class="nav">
+  <div class="wrap nav-in">
+    <a class="brand" href="/"><img class="logo logo-full" src="/img/logofull.webp" width="483" height="520" alt="DONUTS CLUB"><span class="wm-wrap"><span class="wm">DONUTS<b> CLUB</b></span><small class="brand-sub">Пульт кіно</small></span></a>
+  </div>
+</header>
+
+<main class="acc pu">
+  <p id="puState" class="pu-state" data-state="wait" role="status"><span class="pu-dot" aria-hidden="true"></span><span id="puStateText">Підключаюся до проектора…</span></p>
+
+  <form id="puSearch" class="acc-card pu-search" novalidate>
+    <label class="acc-label" for="puText">Пошук фільму</label>
+    <div class="pu-search-row">
+      <input id="puText" class="acc-input pu-input" type="text" maxlength="100" enterkeyhint="search" autocomplete="off" placeholder="Наприклад, Шрек" />
+      <button id="puSend" class="btn btn-primary pu-send" type="submit">Знайти</button>
+    </div>
+    <p class="acc-fine pu-hint">Спершу на екрані виберіть рядок «Пошук» і натисніть OK.</p>
+  </form>
+
+  <section class="pu-pad" aria-label="Навігація">
+    <button class="pu-key pu-up" type="button" data-key="up" data-repeat aria-label="Вгору"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+    <button class="pu-key pu-left" type="button" data-key="left" data-repeat aria-label="Ліворуч"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <button class="pu-key pu-ok" type="button" data-key="ok">OK</button>
+    <button class="pu-key pu-right" type="button" data-key="right" data-repeat aria-label="Праворуч"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    <button class="pu-key pu-down" type="button" data-key="down" data-repeat aria-label="Вниз"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+  </section>
+
+  <section class="pu-grid" aria-label="Керування">
+    <button class="pu-btn" type="button" data-key="back"><span aria-hidden="true">↩</span>Назад</button>
+    <button class="pu-btn" type="button" data-key="playpause"><span aria-hidden="true">⏯</span>Пауза / пуск</button>
+    <button class="pu-btn" type="button" data-key="rewind" data-repeat><span aria-hidden="true">⏪</span>Перемотка</button>
+    <button class="pu-btn" type="button" data-key="forward" data-repeat>Перемотка<span aria-hidden="true">⏩</span></button>
+    <button class="pu-btn" type="button" data-key="voldown" data-repeat><span aria-hidden="true">🔉</span>Тихіше</button>
+    <button class="pu-btn" type="button" data-key="volup" data-repeat><span aria-hidden="true">🔊</span>Гучніше</button>
+  </section>
+</main>
+</body>
+</html>

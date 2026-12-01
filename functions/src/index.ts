@@ -16,6 +16,7 @@ import { runBirthdayBonuses } from "./bonus/birthday.js";
 import { gameClaim as gameClaimImpl, gameStart as gameStartImpl } from "./bonus/game.js";
 import { ipKey, publicReviews as publicReviewsImpl, staffAction as staffActionImpl, submitFeedback as submitFeedbackImpl, type FeedbackDeps } from "./feedback.js";
 import { registerMe as registerMeImpl } from "./register.js";
+import { remoteAction as remoteActionImpl } from "./remote.js";
 import { randomBytes } from "node:crypto";
 import { getAppCheck } from "firebase-admin/app-check";
 import { BucketPhotoStore } from "./api/bucketPhotoStore.js";
@@ -282,6 +283,8 @@ export const publicReviews = onRequest({ cors: ALLOWED_ORIGINS, memory: "256MiB"
 export const staffAction = onCall({ ...callableOpts, secrets: [STAFF_PIN] }, (req) =>
   run("staffAction", () => staffActionImpl(req.data, clientIp(req), STAFF_PIN.value(), feedbackDeps())),
 );
+
+export const remoteAction = onCall({ ...callableOpts, secrets: [] }, (req) => run("remoteAction", () => remoteActionImpl(req.data, clientIp(req), feedbackDeps())));
 
 /**
  * Daily at 09:00 Kyiv: birthday rule from config/bonusRules (disabled by default).
