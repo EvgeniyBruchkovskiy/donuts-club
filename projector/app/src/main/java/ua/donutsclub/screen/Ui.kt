@@ -87,8 +87,9 @@ object Screens {
         )
         column.addView(
             label(context, "Безкоштовно для гостей Donuts Club", u.size(2.4f), Brand.MUTED, 600),
-            topMargin(u.px(3.5f))
+            topMargin(u.px(2f))
         )
+        column.addView(pultBlock(context, u), topMargin(u.px(4f)))
         row.addView(column, LinearLayout.LayoutParams(0, MATCH, 0.58f))
 
         root.addView(row, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -129,6 +130,26 @@ object Screens {
 
         root.addView(row, FrameLayout.LayoutParams(MATCH, MATCH))
         return root
+    }
+
+    private fun pultBlock(context: Context, u: Units): View {
+        val block = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        block.addView(QrView(context, PultQr.ROWS), LinearLayout.LayoutParams(u.px(24f), u.px(24f)))
+        val text = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(u.px(3f), 0, 0, 0)
+        }
+        text.addView(label(context, "Пульт для кіно 📱", u.size(3.4f), Brand.PINK, 900))
+        text.addView(
+            label(context, "Скануйте код камерою телефона —\nшукайте фільм і керуйте MEGOGO самі", u.size(2.5f), Brand.CREAM, 600),
+            topMargin(u.px(1.4f))
+        )
+        text.addView(label(context, PultQr.LABEL, u.size(2.2f), Brand.MUTED, 700), topMargin(u.px(1.4f)))
+        block.addView(text, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        return block
     }
 
     private fun logo(context: Context): ImageView = ImageView(context).apply {
