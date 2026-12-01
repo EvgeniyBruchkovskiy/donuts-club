@@ -30,7 +30,7 @@
   <section class="acc-card" data-state="pin" hidden>
     <span class="eyebrow">Персонал</span>
     <h1 class="acc-title">Вхід для персоналу</h1>
-    <p class="acc-sub">Введіть PIN, щоб переглянути відгуки гостей.</p>
+    <p class="acc-sub">Введіть PIN, щоб керувати проектором і переглядати відгуки гостей.</p>
     <form id="pinForm" class="acc-form" novalidate>
       <label class="acc-label" for="pinInput">PIN</label>
       <input id="pinInput" class="acc-input acc-code" type="password" inputmode="numeric" autocomplete="current-password" maxlength="12" placeholder="••••••" />
@@ -40,6 +40,34 @@
   </section>
 
   <div class="acc-stack" data-state="panel" hidden>
+    <div class="st-tabs" role="tablist" aria-label="Розділи">
+      <button id="tab-projector" class="st-tab" type="button" role="tab" data-tab="projector" aria-controls="panel-projector" aria-selected="false">🎮 Проектор</button>
+      <button id="tab-reviews" class="st-tab" type="button" role="tab" data-tab="reviews" aria-controls="panel-reviews" aria-selected="false">⭐ Відгуки</button>
+    </div>
+
+    <div id="panel-projector" class="acc-stack" role="tabpanel" aria-labelledby="tab-projector" data-panel="projector" hidden>
+      <section class="acc-card pj-card" aria-live="polite">
+        <div class="pj-online" id="pjOnlineRow" data-online="unknown"><span class="pj-dot" aria-hidden="true"></span><span id="pjOnline">Перевіряю зв’язок…</span></div>
+        <small id="pjLabel" class="pj-label">Зараз на проекторі</small>
+        <b id="pjMode" class="pj-mode">—</b>
+        <p id="pjPs4" class="pj-line"></p>
+        <p id="pjIdle" class="pj-line" hidden></p>
+        <p id="pjOffline" class="pj-offline" hidden></p>
+      </section>
+      <div class="pj-buttons">
+        <button class="pj-btn" type="button" data-mode="ps"><span aria-hidden="true">🎮</span>PlayStation 4</button>
+        <button class="pj-btn" type="button" data-mode="kino"><span aria-hidden="true">🎬</span>Кіно (MEGOGO)</button>
+        <button class="pj-btn" type="button" data-mode="idle"><span aria-hidden="true">🍩</span>Очікування</button>
+      </div>
+      <p id="pjNote" class="pj-note" role="status" hidden></p>
+      <p id="pjError" class="acc-error" role="alert" hidden></p>
+      <section id="pjPaused" class="acc-card acc-center pj-paused" hidden>
+        <p class="acc-muted">Оновлення статусу на паузі — 5 хвилин без дій.</p>
+        <button id="pjResume" class="btn btn-primary acc-btn" type="button">Продовжити</button>
+      </section>
+    </div>
+
+    <div id="panel-reviews" class="acc-stack" role="tabpanel" aria-labelledby="tab-reviews" data-panel="reviews" hidden>
       <section class="acc-card st-stats">
         <div><b id="statCount">—</b><small>відгуків за 30 днів</small></div>
         <div><b id="statClean">—</b><small>чистота</small></div>
@@ -49,6 +77,7 @@
       <p id="reviewsEmpty" class="acc-muted acc-center" hidden>Відгуків ще немає.</p>
       <ul id="reviewsList" class="st-list"></ul>
       <button id="reviewsReload" class="btn btn-ghost acc-btn" type="button">Оновити</button>
+    </div>
   </div>
 </main>
 </body>

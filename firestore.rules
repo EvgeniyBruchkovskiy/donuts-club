@@ -5,5 +5,32 @@ service cloud.firestore {
     match /{document=**} {
       allow read, write: if false;
     }
+
+    function isProjector() {
+      return request.auth != null
+        && request.auth.token.email == "projector@donutsclub.kr.ua"
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == "password";
+    }
+
+    function validStatus(s) {
+      return s is map
+        && s.keys().hasAll(["mode", "ps4", "idleIn", "at"])
+        && s.keys().hasOnly(["mode", "ps4", "idleIn", "at"])
+        && s.mode in ["idle", "ps", "kino"]
+        && s.ps4 in ["awake", "standby", "offline", "unknown"]
+        && s.idleIn is int
+        && s.at == request.time;
+    }
+
+    match /projector/main {
+      allow get: if isProjector();
+      allow create: if isProjector()
+        && request.resource.data.keys().hasOnly(["status"])
+        && validStatus(request.resource.data.status);
+      allow update: if isProjector()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status"])
+        && validStatus(request.resource.data.status);
+    }
   }
 }

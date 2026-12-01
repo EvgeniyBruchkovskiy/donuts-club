@@ -1,0 +1,61 @@
+export type ProjectorMode = "idle" | "ps" | "kino";
+export type Ps4State = "awake" | "standby" | "offline" | "unknown";
+
+export interface ProjectorView {
+  online: boolean;
+  status: { mode: ProjectorMode; ps4: Ps4State; idleIn: number; ageSec: number } | null;
+  command: { mode: ProjectorMode; seq: number; ageSec: number } | null;
+}
+
+export interface Pending {
+  seq: number;
+  sentAt: number;
+}
+
+export const POLL_MS = 5_000;
+export const IDLE_PAUSE_MS = 5 * 60_000;
+export const SLOW_SWITCH_MS = 20_000;
+
+export const MODE_LABEL: Record<ProjectorMode, string> = {
+  idle: "Очікування",
+  ps: "PlayStation 4",
+  kino: "Кіно (MEGOGO)",
+};
+
+export const PS4_LABEL: Record<Ps4State, string> = {
+  awake: "увімкнена",
+  standby: "у режимі спокою",
+  offline: "вимкнена або не в мережі",
+  unknown: "невідомо",
+};
+
+export function isProjectorView(v: unknown): v is ProjectorView {
+  return typeof v === "object" && v !== null && "online" in v && "status" in v && "command" in v;
+}
+
+export function idleText(idleIn: number): string {
+  if (idleIn <= 0) return "";
+  return `Повернеться в очікування через ${Math.max(1, Math.ceil(idleIn / 60))} хв`;
+}
+
+export function agoText(sec: number): string {
+  if (sec < 60) return "щойно";
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min} хв тому`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `${h} год тому`;
+  return `${Math.floor(h / 24)} дн тому`;
+}
+
+export function offlineText(view: ProjectorView): string {
+  if (view.online) return "";
+  if (!view.status) return "Проектор офлайн: ще жодного разу не виходив на зв’язок.";
+  return `Проектор офлайн, останній зв’язок ${agoText(view.status.ageSec)}.`;
+}
+
+export function switchState(view: ProjectorView, pending: Pending, nowMs: number): "done" | "waiting" | "slow" {
+  const { status, command } = view;
+  if (!command || command.seq !== pending.seq) return "done";
+  if (status && status.mode === command.mode && status.ageSec <= command.ageSec) return "done";
+  return nowMs - pending.sentAt >= SLOW_SWITCH_MS ? "slow" : "waiting";
+}

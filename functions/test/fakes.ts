@@ -3,7 +3,7 @@ import type { CreateClientInput, PosterApi, PosterClientRecord, PosterTransactio
 import { walletConfig } from "../src/wallet/config.js";
 import type { PushResult, WalletDeps } from "../src/wallet/service.js";
 import type { WalletPass, WalletStore } from "../src/wallet/store.js";
-import { canClaim, type CacheEntry, type Feedback, type GameTicket, type LedgerEntry, type LedgerOutcome, type LedgerStatus, type Profile, type RateWindow, type Store } from "../src/store.js";
+import { canClaim, type CacheEntry, type Feedback, type GameTicket, type LedgerEntry, type LedgerOutcome, type LedgerStatus, type ProjectorCommand, type ProjectorMode, type ProjectorState, type Profile, type RateWindow, type Store } from "../src/store.js";
 
 export function client(over: Partial<PosterClientRecord> = {}): PosterClientRecord {
   return {
@@ -164,6 +164,15 @@ export class MemoryStore implements Store {
     const f = this.feedback.find((x) => x.id === id);
     if (f) f.hidden = hidden;
     return Boolean(f);
+  }
+  projector: ProjectorState = { status: null, command: null };
+  async getProjector() {
+    return { status: this.projector.status && { ...this.projector.status }, command: this.projector.command && { ...this.projector.command } };
+  }
+  async sendProjectorCommand(mode: ProjectorMode, now: Date) {
+    const command: ProjectorCommand = { mode, seq: (this.projector.command?.seq ?? 0) + 1, at: now };
+    this.projector = { ...this.projector, command };
+    return { ...command };
   }
 }
 

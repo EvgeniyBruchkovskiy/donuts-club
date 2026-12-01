@@ -5,20 +5,27 @@ import { httpsCallable } from "firebase/functions";
 import { errorMessage } from "../account/errors";
 import { prettyPhone, purchaseDate } from "../account/format";
 import { functions } from "../lib/firebaseApp";
+import { IDLE_PAUSE_MS, idleText, isProjectorView, MODE_LABEL, offlineText, POLL_MS, PS4_LABEL, switchState, type Pending, type ProjectorMode, type ProjectorView } from "./projector";
 
 interface FeedbackView { id: string; createdAt: string; clean: number; staff: number; comment: string; wish?: string; name?: string; phone?: string; hidden?: boolean }
 interface FeedbackList { items: FeedbackView[]; stats: { count: number; clean: number | null; staff: number | null } }
-type Req = { pin: string; action: "login" | "feedback" } | { pin: string; action: "hide"; id: string; hidden: boolean };
+type Req =
+  | { pin: string; action: "login" | "feedback" | "projector" }
+  | { pin: string; action: "hide"; id: string; hidden: boolean }
+  | { pin: string; action: "projectorSet"; mode: ProjectorMode };
+type Tab = "projector" | "reviews";
 
-const call = httpsCallable<Req, { ok: true } | FeedbackList>(functions, "staffAction");
+const call = httpsCallable<Req, { ok: true } | FeedbackList | ProjectorView>(functions, "staffAction");
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const PIN_KEY = "dc-staff-pin";
+const TAB_KEY = "dc-staff-tab";
 
 function show(state: "loading" | "pin" | "panel") {
   document.querySelectorAll<HTMLElement>("[data-state]").forEach((el) => (el.hidden = el.dataset.state !== state));
   $("logout").hidden = state !== "panel";
   if (state === "pin") requestAnimationFrame(() => $("pinInput").focus());
-  if (state === "panel") void loadReviews();
+  if (state === "panel") openTab(savedTab());
+  else stopPolling();
 }
 
 /** Our server messages (wrong PIN, lockout) are Ukrainian; pass them through. */
@@ -39,10 +46,12 @@ function busy(btn: HTMLButtonElement, on: boolean) {
   btn.classList.toggle("is-busy", on);
 }
 
-const store = {
-  get: () => { try { return localStorage.getItem(PIN_KEY) ?? ""; } catch { return ""; } },
-  set: (v: string) => { try { if (v) localStorage.setItem(PIN_KEY, v); else localStorage.removeItem(PIN_KEY); } catch { /* private mode */ } },
-};
+const saved = (key: string) => ({
+  get: () => { try { return localStorage.getItem(key) ?? ""; } catch { return ""; } },
+  set: (v: string) => { try { if (v) localStorage.setItem(key, v); else localStorage.removeItem(key); } catch { /* private mode */ } },
+});
+const store = saved(PIN_KEY);
+const tabStore = saved(TAB_KEY);
 let pin = "";
 
 function isBadPin(err: unknown) {
@@ -51,6 +60,8 @@ function isBadPin(err: unknown) {
 
 function logout(reason?: unknown) {
   pin = "";
+  reviewsLoaded = false;
+  pending = null;
   store.set("");
   $<HTMLInputElement>("pinInput").value = "";
   setError("pinError", reason ?? null);
@@ -77,6 +88,169 @@ $("pinForm").addEventListener("submit", async (e) => {
   }
 });
 $("logout").addEventListener("click", () => logout());
+
+let tab: Tab = "projector";
+let reviewsLoaded = false;
+
+function savedTab(): Tab {
+  return tabStore.get() === "reviews" ? "reviews" : "projector";
+}
+
+function openTab(next: Tab) {
+  tab = next;
+  tabStore.set(next);
+  document.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach((b) => {
+    const on = b.dataset.tab === next;
+    b.setAttribute("aria-selected", String(on));
+    b.tabIndex = on ? 0 : -1;
+  });
+  document.querySelectorAll<HTMLElement>("[data-panel]").forEach((p) => (p.hidden = p.dataset.panel !== next));
+  if (next === "reviews" && !reviewsLoaded) {
+    reviewsLoaded = true;
+    void loadReviews();
+  }
+  if (next === "projector") resumePolling();
+  else stopPolling();
+}
+
+document.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach((b) => {
+  b.addEventListener("click", () => openTab(b.dataset.tab === "reviews" ? "reviews" : "projector"));
+  b.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    const other = b.dataset.tab === "reviews" ? "projector" : "reviews";
+    openTab(other);
+    $(`tab-${other}`).focus();
+  });
+});
+
+const modeButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-mode]")];
+let pollTimer: number | undefined;
+let polling = false;
+let paused = false;
+let lastActionAt = Date.now();
+let pending: (Pending & { mode: ProjectorMode }) | null = null;
+let lastView: ProjectorView | null = null;
+
+const panelOpen = () => !document.querySelector<HTMLElement>('[data-state="panel"]')!.hidden;
+
+function stopPolling() {
+  window.clearTimeout(pollTimer);
+  pollTimer = undefined;
+}
+
+function schedule(ms = POLL_MS) {
+  stopPolling();
+  pollTimer = window.setTimeout(() => void refreshProjector(), ms);
+}
+
+function canPoll() {
+  return pin !== "" && tab === "projector" && !paused && document.visibilityState === "visible" && panelOpen();
+}
+
+function setPaused(on: boolean) {
+  paused = on;
+  $("pjPaused").hidden = !on;
+  if (on) stopPolling();
+}
+
+function noteActivity() {
+  lastActionAt = Date.now();
+}
+
+function resumePolling() {
+  noteActivity();
+  setPaused(false);
+  if (canPoll()) void refreshProjector();
+}
+
+async function refreshProjector() {
+  if (!canPoll()) return stopPolling();
+  if (Date.now() - lastActionAt >= IDLE_PAUSE_MS) return setPaused(true);
+  if (polling) return schedule();
+  polling = true;
+  try {
+    const { data } = await call({ pin, action: "projector" });
+    if (isProjectorView(data)) {
+      setError("pjError", null);
+      renderProjector(data);
+    }
+  } catch (err) {
+    if (isBadPin(err)) return logout("PIN змінився. Увійдіть знову.");
+    setError("pjError", err);
+  } finally {
+    polling = false;
+    if (canPoll()) schedule();
+  }
+}
+
+function renderProjector(view: ProjectorView) {
+  lastView = view;
+  const { status } = view;
+  const row = $("pjOnlineRow");
+  row.dataset.online = view.online ? "yes" : "no";
+  $("pjOnline").textContent = view.online ? "Проектор на зв’язку" : "Проектор офлайн";
+  $("pjLabel").textContent = view.online ? "Зараз на проекторі" : "Останній відомий режим";
+  $("pjMode").textContent = status ? MODE_LABEL[status.mode] : "—";
+  $("pjPs4").textContent = status ? `PlayStation 4: ${PS4_LABEL[status.ps4]}` : "";
+  const idle = status && view.online ? idleText(status.idleIn) : "";
+  $("pjIdle").textContent = idle;
+  $("pjIdle").hidden = !idle;
+  const offline = offlineText(view);
+  $("pjOffline").textContent = offline;
+  $("pjOffline").hidden = !offline;
+  for (const b of modeButtons) b.classList.toggle("is-current", Boolean(status && view.online && b.dataset.mode === status.mode));
+  renderPending();
+}
+
+function renderPending() {
+  const note = $("pjNote");
+  const state = pending && lastView ? switchState(lastView, pending, Date.now()) : "done";
+  if (state === "done") pending = null;
+  note.hidden = state === "done";
+  note.classList.toggle("is-slow", state === "slow");
+  if (state === "waiting") note.textContent = "Перемикаю…";
+  if (state === "slow" && pending) {
+    note.textContent = lastView?.online
+      ? `Проектор ще не перемкнувся на «${MODE_LABEL[pending.mode]}». Зачекайте трохи або натисніть ще раз.`
+      : `Проектор офлайн. Він перемкнеться на «${MODE_LABEL[pending.mode]}», якщо з’явиться на зв’язку протягом 10 хвилин. Перевірте, чи він увімкнений і підключений до Wi-Fi.`;
+  }
+}
+
+async function sendMode(mode: ProjectorMode, btn: HTMLButtonElement) {
+  noteActivity();
+  setPaused(false);
+  modeButtons.forEach((b) => (b.disabled = true));
+  btn.classList.add("is-busy");
+  setError("pjError", null);
+  try {
+    const { data } = await call({ pin, action: "projectorSet", mode });
+    if (isProjectorView(data) && data.command) {
+      pending = { mode, seq: data.command.seq, sentAt: Date.now() };
+      renderProjector(data);
+    }
+  } catch (err) {
+    if (isBadPin(err)) return logout("PIN змінився. Увійдіть знову.");
+    setError("pjError", err);
+  } finally {
+    modeButtons.forEach((b) => (b.disabled = false));
+    btn.classList.remove("is-busy");
+    if (canPoll()) schedule(2_000);
+  }
+}
+
+for (const b of modeButtons) {
+  b.addEventListener("click", () => {
+    const mode = b.dataset.mode;
+    if (mode === "idle" || mode === "ps" || mode === "kino") void sendMode(mode, b);
+  });
+}
+$("pjResume").addEventListener("click", () => resumePolling());
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && tab === "projector" && pin) resumePolling();
+  else stopPolling();
+});
+for (const ev of ["pointerdown", "keydown"] as const) document.addEventListener(ev, () => { if (!paused) noteActivity(); }, { passive: true });
 
 /* ---------- reviews ---------- */
 const stars = (n: number) => "★".repeat(n) + "☆".repeat(5 - n);
@@ -189,5 +363,5 @@ if (pin) {
 
 // Dev-only hook for visual checks (stripped from production builds).
 if (import.meta.env.DEV) {
-  Object.assign(window, { __staff: { show, renderReviews, setError } });
+  Object.assign(window, { __staff: { show, renderReviews, renderProjector, setError } });
 }

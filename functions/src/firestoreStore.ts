@@ -1,5 +1,5 @@
 import { Timestamp, type Firestore } from "firebase-admin/firestore";
-import { canClaim, type CacheEntry, type Feedback, type GameTicket, type LedgerEntry, type LedgerOutcome, type LedgerStatus, type Profile, type RateWindow, type Store } from "./store.js";
+import { canClaim, isProjectorMode, isPs4State, type CacheEntry, type Feedback, type GameTicket, type LedgerEntry, type LedgerOutcome, type LedgerStatus, type ProjectorCommand, type ProjectorMode, type ProjectorState, type ProjectorStatus, type Profile, type RateWindow, type Store } from "./store.js";
 
 // Collections (all closed to clients by firestore.rules; Admin SDK bypasses rules):
 //   profiles/{uid}          uid → Poster client_id
@@ -110,4 +110,58 @@ export class FirestoreStore implements Store {
       return true;
     });
   }
+
+  async getProjector(): Promise<ProjectorState> {
+    const s = await this.db.doc(PROJECTOR_DOC).get();
+    return readProjector(s.exists ? s.data() : null);
+  }
+
+  async sendProjectorCommand(mode: ProjectorMode, now: Date): Promise<ProjectorCommand> {
+    const ref = this.db.doc(PROJECTOR_DOC);
+    return this.db.runTransaction(async (tx) => {
+      const s = await tx.get(ref);
+      const prev = s.exists ? Number(s.get("command.seq")) : 0;
+      const command: ProjectorCommand = { mode, seq: (Number.isSafeInteger(prev) && prev > 0 ? prev : 0) + 1, at: now };
+      tx.set(ref, { command: { ...command, at: Timestamp.fromDate(now) } }, { merge: true });
+      return command;
+    });
+  }
+}
+
+const PROJECTOR_DOC = "projector/main";
+
+function asDate(v: unknown): Date | null {
+  if (v instanceof Timestamp) return v.toDate();
+  if (v instanceof Date && !Number.isNaN(v.getTime())) return v;
+  return null;
+}
+
+function asRecord(v: unknown): Record<string, unknown> | null {
+  return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+}
+
+export function readProjector(raw: unknown): ProjectorState {
+  const d = asRecord(raw);
+  return { status: readStatus(d?.status), command: readCommand(d?.command) };
+}
+
+function readStatus(v: unknown): ProjectorStatus | null {
+  const s = asRecord(v);
+  const at = asDate(s?.at);
+  if (!s || !at || !isProjectorMode(s.mode)) return null;
+  const idle = Number(s.idleIn);
+  return {
+    mode: s.mode,
+    ps4: isPs4State(s.ps4) ? s.ps4 : "unknown",
+    idleIn: Number.isFinite(idle) && idle >= 0 ? Math.min(Math.round(idle), 86_400) : -1,
+    at,
+  };
+}
+
+function readCommand(v: unknown): ProjectorCommand | null {
+  const c = asRecord(v);
+  const at = asDate(c?.at);
+  const seq = Number(c?.seq);
+  if (!c || !at || !isProjectorMode(c.mode) || !Number.isSafeInteger(seq) || seq < 1) return null;
+  return { mode: c.mode, seq, at };
 }

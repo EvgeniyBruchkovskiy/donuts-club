@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { MSG, UserError } from "./errors.js";
 import type { Deps } from "./loyalty.js";
 import { maskPhone, normalizePhone } from "./phone.js";
+import { parseMode, projectorView, type ProjectorView } from "./projector.js";
 import { rateStep, type Feedback, type Store } from "./store.js";
 
 /** The staff page averages the last 30 days. */
@@ -136,7 +137,7 @@ export interface FeedbackList {
   stats: { count: number; clean: number | null; staff: number | null };
 }
 
-export type StaffResult = { ok: true } | FeedbackList;
+export type StaffResult = { ok: true } | FeedbackList | ProjectorView;
 
 export function samePin(given: string, expected: string): boolean {
   const a = createHash("sha256").update(given).digest();
@@ -202,6 +203,14 @@ export async function staffAction(raw: unknown, ip: string, pin: string, deps: F
       if (!(await deps.store.setFeedbackHidden(r.id, r.hidden))) throw new UserError("not-found", MSG.noReview);
       deps.log("info", r.hidden ? "feedback hidden" : "feedback shown", { id: r.id });
       return { ok: true };
+    }
+    case "projector":
+      return projectorView(await deps.store.getProjector(), now);
+    case "projectorSet": {
+      const mode = parseMode(r.mode);
+      const command = await deps.store.sendProjectorCommand(mode, now);
+      deps.log("info", "projector command", { mode, seq: command.seq });
+      return projectorView(await deps.store.getProjector(), now);
     }
     default:
       throw new UserError("invalid-argument", MSG.badAction);

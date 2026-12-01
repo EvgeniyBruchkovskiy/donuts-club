@@ -58,6 +58,37 @@ export interface Feedback {
   createdAt: Date;
 }
 
+export const PROJECTOR_MODES = ["idle", "ps", "kino"] as const;
+export type ProjectorMode = (typeof PROJECTOR_MODES)[number];
+export const PS4_STATES = ["awake", "standby", "offline", "unknown"] as const;
+export type Ps4State = (typeof PS4_STATES)[number];
+
+export interface ProjectorStatus {
+  mode: ProjectorMode;
+  ps4: Ps4State;
+  idleIn: number;
+  at: Date;
+}
+
+export interface ProjectorCommand {
+  mode: ProjectorMode;
+  seq: number;
+  at: Date;
+}
+
+export interface ProjectorState {
+  status: ProjectorStatus | null;
+  command: ProjectorCommand | null;
+}
+
+export function isProjectorMode(v: unknown): v is ProjectorMode {
+  return typeof v === "string" && (PROJECTOR_MODES as readonly string[]).includes(v);
+}
+
+export function isPs4State(v: unknown): v is Ps4State {
+  return typeof v === "string" && (PS4_STATES as readonly string[]).includes(v);
+}
+
 export interface Store {
   getProfile(uid: string): Promise<Profile | null>;
   setProfile(uid: string, profile: Profile): Promise<void>;
@@ -83,6 +114,8 @@ export interface Store {
   listFeedback(limit: number): Promise<(Feedback & { id: string })[]>;
   /** Resolves false when no such review exists. */
   setFeedbackHidden(id: string, hidden: boolean): Promise<boolean>;
+  getProjector(): Promise<ProjectorState>;
+  sendProjectorCommand(mode: ProjectorMode, now: Date): Promise<ProjectorCommand>;
 }
 
 /** Fixed-window limiter step (pure — unit tested). */
