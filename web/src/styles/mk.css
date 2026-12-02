@@ -382,9 +382,13 @@ body.mk {
   font-variant-numeric: tabular-nums;
 }
 
-.mk-slot-hot {
-  background: var(--mk-pink);
-  color: #fff;
+.mk-slot-full {
+  background: #f1ecee;
+  color: #a3929a;
+}
+
+.mk-slot-full s {
+  text-decoration-thickness: 2px;
 }
 
 .mk-slot em {
@@ -394,7 +398,7 @@ body.mk {
   padding: 2px 8px;
   border-radius: 999px;
   background: #fff;
-  color: var(--mk-pink);
+  color: #8c7a83;
   letter-spacing: 0.01em;
 }
 
