@@ -16,6 +16,8 @@ const TARGETS: [RegExp, string][] = [
   [/instagram\.com/, "instagram"],
   [/maps\.google\./, "map"],
   [/^tel:/, "phone"],
+  [/t\.me\//, "telegram"],
+  [/^viber:/, "viber"],
 ];
 
 let enabled = false;
