@@ -12,7 +12,7 @@
 
 ```bash
 cd projector
-cp cloud.properties.example app/src/main/assets/cloud.properties   # вписати password=
+cp cloud.properties.example app/src/main/assets/cloud.properties   # вписати apiKey= (з web/src/config.ts) і password=
 echo "sdk.dir=$HOME/Library/Android/sdk" > local.properties
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 ./gradlew assembleDebug

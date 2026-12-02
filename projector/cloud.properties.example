@@ -1,4 +1,5 @@
-apiKey=AIzaSyCNnmiOUFsXE95qes6SlPdBNzhIuBleeks
+# Public browser key: copy apiKey from web/src/config.ts (it ships in every page of the site).
+apiKey=
 projectId=named-vine-322614
 email=projector@donutsclub.kr.ua
 password=
