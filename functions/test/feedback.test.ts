@@ -73,6 +73,12 @@ describe("staffAction", () => {
     expect(await staffAction({ pin: PIN, action: "login" }, "another", PIN, deps)).toEqual({ ok: true });
   });
 
+  it("locks the PIN for everyone after 40 misses from changing IPs", async () => {
+    const { deps } = makeDeps(NOW);
+    for (let i = 0; i < 40; i++) await staffAction({ pin: "1", action: "login" }, `fake-${i}`, PIN, deps).catch(() => {});
+    await expect(staffAction({ pin: PIN, action: "login" }, "fresh-ip", PIN, deps)).rejects.toMatchObject({ code: "resource-exhausted" });
+  });
+
   it("lists reviews newest first with 30-day averages", async () => {
     const { deps, store } = makeDeps(NOW);
     await store.addFeedback({ clean: 1, staff: 1, comment: "old", createdAt: new Date(NOW.getTime() - 40 * DAY) });

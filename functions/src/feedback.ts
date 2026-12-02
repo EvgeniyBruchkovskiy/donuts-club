@@ -18,6 +18,10 @@ const RATE = {
   feedback: { limit: 5, windowMs: 3600_000 },
   staffFail: { limit: 8, windowMs: 15 * 60_000 },
   socialFail: { limit: 8, windowMs: 15 * 60_000 },
+  // Wrong PINs from all IPs together: the IP comes from X-Forwarded-For, which a client can fill in itself,
+  // so the per-IP lock alone does not stop a brute force that sends a new fake IP with every guess.
+  staffFailAll: { limit: 40, windowMs: 3600_000 },
+  socialFailAll: { limit: 40, windowMs: 3600_000 },
 };
 
 export interface FeedbackInput {
@@ -148,21 +152,24 @@ export function samePin(given: string, expected: string): boolean {
 const avg = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null);
 
 /**
- * Resolves who `given` belongs to (`match` returns null for a wrong PIN). Wrong PINs are counted per IP;
- * after 8 in 15 minutes even a right PIN is refused until the window passes.
+ * Resolves who `given` belongs to (`match` returns null for a wrong PIN). Wrong PINs are counted per IP
+ * (8 in 15 minutes) and across all IPs (40 in an hour); past either limit even a right PIN is refused
+ * until the window passes.
  */
 export async function pinGate<T>(kind: "staffFail" | "socialFail", given: unknown, match: (pin: string) => T | null | Promise<T | null>, ip: string, deps: FeedbackDeps): Promise<T> {
   const now = deps.now();
-  const { limit: max, windowMs } = RATE[kind];
-  const locked = !(await deps.store.hitRateLimit(`${kind}:${ip}`, (prev) => {
-    const fresh = !prev || now.getTime() - prev.windowStart >= windowMs;
-    return { allowed: fresh || prev.count < max, next: prev ?? { windowStart: now.getTime(), count: 0 } };
-  }));
-  if (locked) throw new UserError("resource-exhausted", MSG.staffLocked);
+  const all = `${kind}All` as const;
+  const isOpen = (key: string, k: keyof typeof RATE) =>
+    deps.store.hitRateLimit(key, (prev) => {
+      const fresh = !prev || now.getTime() - prev.windowStart >= RATE[k].windowMs;
+      return { allowed: fresh || prev.count < RATE[k].limit, next: prev ?? { windowStart: now.getTime(), count: 0 } };
+    });
+  if (!(await isOpen(`${kind}:${ip}`, kind)) || !(await isOpen(`${all}:all`, all))) throw new UserError("resource-exhausted", MSG.staffLocked);
   const who = typeof given === "string" && given ? await match(given) : null;
   if (who === null) {
     await limit(deps.store, ip, kind, now);
-    deps.log("warn", `${kind}: wrong pin`, { ip });
+    const allOk = await limit(deps.store, "all", all, now);
+    deps.log(allOk ? "warn" : "error", allOk ? `${kind}: wrong pin` : `${kind}: too many wrong pins from all IPs, PIN locked for everyone`, { ip });
     throw new UserError("failed-precondition", MSG.badPin);
   }
   return who;
