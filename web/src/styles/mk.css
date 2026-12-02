@@ -382,26 +382,6 @@ body.mk {
   font-variant-numeric: tabular-nums;
 }
 
-.mk-slot-full {
-  background: #f1ecee;
-  color: #a3929a;
-}
-
-.mk-slot-full s {
-  text-decoration-thickness: 2px;
-}
-
-.mk-slot em {
-  font-style: normal;
-  font-size: 12px;
-  font-weight: 900;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: #fff;
-  color: #8c7a83;
-  letter-spacing: 0.01em;
-}
-
 .mk-facts {
   display: grid;
   gap: 12px;
