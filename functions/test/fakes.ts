@@ -69,6 +69,18 @@ export class FakePoster implements PosterApi {
     this.calls.push("getClientsByBirthday");
     return this.clients.filter((c) => c.birthday.slice(5).replace("-", "") === mmdd);
   }
+  async findClientsByGroup(groupId: number) {
+    this.calls.push("getClientsByGroup");
+    return this.clients.filter((c) => c.client_groups_id === String(groupId));
+  }
+  groupChanges: { clientId: number; groupId: number }[] = [];
+  failGroupWith?: Error;
+  async setClientGroup(clientId: number, groupId: number) {
+    this.calls.push("setClientGroup");
+    if (this.failGroupWith) throw this.failGroupWith;
+    this.groupChanges.push({ clientId, groupId });
+    this.clients.find((x) => x.client_id === String(clientId))!.client_groups_id = String(groupId);
+  }
   async changeClientBonus(clientId: number, amountUah: number): Promise<number> {
     this.calls.push("changeClientBonus");
     if (this.failBonusWith) throw this.failBonusWith;

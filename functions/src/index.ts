@@ -13,6 +13,7 @@ import { getMyLoyalty as getMyLoyaltyImpl, type Deps } from "./loyalty.js";
 import { normalizePhone } from "./phone.js";
 import { PosterClient, PosterError } from "./poster/client.js";
 import { runBirthdayBonuses } from "./bonus/birthday.js";
+import { runLevelUps } from "./bonus/levels.js";
 import { gameClaim as gameClaimImpl, gameStart as gameStartImpl } from "./bonus/game.js";
 import { ipKey, publicReviews as publicReviewsImpl, staffAction as staffActionImpl, submitFeedback as submitFeedbackImpl, type FeedbackDeps } from "./feedback.js";
 import { registerMe as registerMeImpl } from "./register.js";
@@ -294,6 +295,17 @@ export const birthdayBonuses = onSchedule(
   { schedule: "0 9 * * *", timeZone: "Europe/Kyiv", secrets: [POSTER_TOKEN], memory: "256MiB", timeoutSeconds: 300, retryCount: 0 },
   async () => {
     await runBirthdayBonuses(deps());
+  },
+);
+
+/**
+ * Every 10 minutes while the café is open: clients of the 1% group whose purchases reached 2000 ₴
+ * move to «Бонус 3%» (Poster's own transition rule doesn't fire — see bonus/levels.ts).
+ */
+export const bonusLevels = onSchedule(
+  { schedule: "*/10 7-22 * * *", timeZone: "Europe/Kyiv", secrets: [POSTER_TOKEN], memory: "256MiB", timeoutSeconds: 120, retryCount: 0 },
+  async () => {
+    await runLevelUps(deps());
   },
 );
 

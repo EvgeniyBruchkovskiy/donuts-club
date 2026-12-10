@@ -67,6 +67,10 @@ export interface PosterApi {
   getClient(clientId: number): Promise<PosterClientRecord | null>;
   /** Clients whose birthday is `mmdd` (e.g. "0618"; verified: zero-padded, exact match). */
   findClientsByBirthday(mmdd: string): Promise<PosterClientRecord[]>;
+  /** Every client of a group (clients.getClients?group_id, no paging). */
+  findClientsByGroup(groupId: number): Promise<PosterClientRecord[]>;
+  /** clients.updateClient with client_groups_id_client only — other fields stay as they are. */
+  setClientGroup(clientId: number, groupId: number): Promise<void>;
   createClient(input: CreateClientInput): Promise<number>;
   setClientCardNumber(clientId: number, cardNumber: string): Promise<void>;
   /** `amountUah` in hryvnias (verified: +1 adds 100 kopecks). Returns the new balance in hryvnias. */

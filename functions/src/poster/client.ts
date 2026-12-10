@@ -109,6 +109,10 @@ export class PosterClient implements PosterApi, PosterMenuApi {
     return (await this.request<PosterClientRecord[]>("clients.getClients", { birthday: mmdd })) ?? [];
   }
 
+  async findClientsByGroup(groupId: number): Promise<PosterClientRecord[]> {
+    return (await this.request<PosterClientRecord[]>("clients.getClients", { group_id: groupId })) ?? [];
+  }
+
   async getClient(clientId: number): Promise<PosterClientRecord | null> {
     try {
       const res = await this.request<PosterClientRecord[]>("clients.getClient", { client_id: clientId });
@@ -125,6 +129,10 @@ export class PosterClient implements PosterApi, PosterMenuApi {
 
   async setClientCardNumber(clientId: number, cardNumber: string): Promise<void> {
     await this.request("clients.updateClient", {}, { client_id: clientId, card_number: cardNumber });
+  }
+
+  async setClientGroup(clientId: number, groupId: number): Promise<void> {
+    await this.request("clients.updateClient", {}, { client_id: clientId, client_groups_id_client: groupId });
   }
 
   async changeClientBonus(clientId: number, amountUah: number): Promise<number> {

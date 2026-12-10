@@ -1,6 +1,7 @@
 import { UserError, MSG } from "./errors.js";
 import { maskPhone } from "./phone.js";
 import type { PosterApi, PosterClientRecord, PosterTransaction, PosterTransactionProduct } from "./poster/types.js";
+import { levelUp } from "./bonus/levels.js";
 import { maybeWelcome } from "./bonus/welcome.js";
 import { rateStep, type Profile, type Store } from "./store.js";
 
@@ -206,6 +207,7 @@ export async function getMyLoyalty(uid: string, digits: string, deps: Deps): Pro
       if (!profile && (await safeWelcome(uid, clientId, "linked", deps))) client = (await deps.poster.getClient(clientId)) ?? client;
     }
     client = await ensureCardNumber(client, deps);
+    client = await levelUp(client, deps);
     await deps.onClientLoaded?.(client);
     const tx = await deps.poster.getClientTransactions(Number(client.client_id), ALL_TIME_FROM, kyivYmd(now));
     const loyalty = toLoyalty(client, tx, now.getTime() - HISTORY_DAYS * 86_400_000);
