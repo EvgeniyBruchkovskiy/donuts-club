@@ -72,3 +72,10 @@
 @media(hover:hover){.pj-btn:not(:disabled):hover{border-color:var(--pink)}}
 .pj-note{font-size:14px;font-weight:700;line-height:1.4;color:var(--ink-soft);text-align:center}
 .pj-note.is-slow{color:#8a5a00;background:rgba(255,201,60,.22);border-radius:12px;padding:10px 14px;text-align:left}
+.pj-access{display:flex;flex-direction:column;gap:8px}
+.pj-seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:5px;border-radius:999px;background:#FFF1F6}
+.pj-seg-btn{font:inherit;font-size:15px;font-weight:700;color:var(--ink-soft);background:none;border:none;border-radius:999px;padding:10px 8px;cursor:pointer}
+.pj-seg-btn[aria-checked="true"]{background:#fff;color:#A8174B;box-shadow:0 4px 12px rgba(255,78,147,.18)}
+.pj-seg-btn:disabled{opacity:.6;cursor:progress}
+.pj-seg-btn:focus-visible{outline:3px solid rgba(255,111,166,.45);outline-offset:2px}
+

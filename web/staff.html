@@ -53,6 +53,7 @@
         <p id="pjPs4" class="pj-line"></p>
         <p id="pjIdle" class="pj-line" hidden></p>
         <p id="pjOffline" class="pj-offline" hidden></p>
+        <p id="pjProblem" class="pj-offline" role="alert" hidden></p>
       </section>
       <div class="pj-buttons">
         <button class="pj-btn" type="button" data-mode="ps"><span aria-hidden="true">🎮</span>PlayStation 4</button>
@@ -60,6 +61,14 @@
         <button class="pj-btn" type="button" data-mode="idle"><span aria-hidden="true">🍩</span>Очікування</button>
       </div>
       <p id="pjNote" class="pj-note" role="status" hidden></p>
+      <section class="acc-card pj-access">
+        <small class="pj-label">Що можна гостям на ТБ</small>
+        <div class="pj-seg" role="radiogroup" aria-label="Що можна гостям на ТБ">
+          <button class="pj-seg-btn" type="button" role="radio" data-access="all" aria-checked="false">Усе MEGOGO</button>
+          <button class="pj-seg-btn" type="button" role="radio" data-access="tv" aria-checked="false">Лише телеканали</button>
+        </div>
+        <p id="pjAccessHint" class="pj-line"></p>
+      </section>
       <p id="pjError" class="acc-error" role="alert" hidden></p>
       <section id="pjPaused" class="acc-card acc-center pj-paused" hidden>
         <p class="acc-muted">Оновлення статусу на паузі — 5 хвилин без дій.</p>

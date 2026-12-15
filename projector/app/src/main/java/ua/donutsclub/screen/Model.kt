@@ -16,3 +16,18 @@ enum class Ps4State(val key: String) {
     OFFLINE("offline"),
     UNKNOWN("unknown")
 }
+
+enum class MegogoScreen {
+    NONE,
+    LOADING,
+    PROMO,
+    SIGN_IN,
+    PROFILES,
+    MAIN_TV,
+    MAIN_OTHER,
+    TV_PLAYER,
+    VOD_PLAYER,
+    DETAIL,
+    SEARCH,
+    OTHER
+}

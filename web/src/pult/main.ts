@@ -7,7 +7,9 @@ import { remoteMessage } from "./message";
 
 type Req = { key: string } | { text: string } | Record<string, never>;
 
-const call = httpsCallable<Req, { ready: true }>(functions, "remoteAction");
+type Ready = { ready: true; access?: "all" | "tv"; problem?: string | null };
+
+const call = httpsCallable<Req, Ready>(functions, "remoteAction");
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const REPEAT_DELAY_MS = 450;
 const REPEAT_MS = 280;
@@ -22,14 +24,23 @@ function setState(state: "wait" | "ready" | "error", text: string) {
 }
 
 const READY = "Пульт підключено — керуйте ТБ на екрані";
+const READY_TV = "Пульт підключено — перемикайте телеканали стрілками";
+const TROUBLE = "На проекторі щось пішло не так — попросіть баристу допомогти";
+
+function applyReady(data: Ready) {
+  const tvOnly = data.access === "tv";
+  $("puSearch").hidden = tvOnly;
+  if (data.problem) setState("error", TROUBLE);
+  else setState("ready", tvOnly ? READY_TV : READY);
+}
 
 function send(payload: Req, droppable = false): Promise<boolean> {
   if (droppable && pending >= MAX_QUEUE) return Promise.resolve(false);
   pending++;
   const result = queue.then(async () => {
     try {
-      await call(payload);
-      setState("ready", READY);
+      const { data } = await call(payload);
+      applyReady(data);
       return true;
     } catch (err) {
       setState("error", remoteMessage(err));

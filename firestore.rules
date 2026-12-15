@@ -16,7 +16,8 @@ service cloud.firestore {
     function validStatus(s) {
       return s is map
         && s.keys().hasAll(["mode", "ps4", "idleIn", "at"])
-        && s.keys().hasOnly(["mode", "ps4", "idleIn", "at"])
+        && s.keys().hasOnly(["mode", "ps4", "idleIn", "at", "problem"])
+        && (!("problem" in s) || s.problem in ["megogo_loading", "megogo_closed", "megogo_signed_out", "megogo_profile"])
         && s.mode in ["idle", "ps", "kino"]
         && s.ps4 in ["awake", "standby", "offline", "unknown"]
         && s.idleIn is int

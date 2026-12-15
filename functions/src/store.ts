@@ -63,11 +63,17 @@ export type ProjectorMode = (typeof PROJECTOR_MODES)[number];
 export const PS4_STATES = ["awake", "standby", "offline", "unknown"] as const;
 export type Ps4State = (typeof PS4_STATES)[number];
 
+export const PROJECTOR_PROBLEMS = ["megogo_loading", "megogo_closed", "megogo_signed_out", "megogo_profile"] as const;
+export type ProjectorProblem = (typeof PROJECTOR_PROBLEMS)[number];
+export const PROJECTOR_ACCESS = ["all", "tv"] as const;
+export type ProjectorAccess = (typeof PROJECTOR_ACCESS)[number];
+
 export interface ProjectorStatus {
   mode: ProjectorMode;
   ps4: Ps4State;
   idleIn: number;
   at: Date;
+  problem?: ProjectorProblem;
 }
 
 export interface ProjectorCommand {
@@ -79,6 +85,7 @@ export interface ProjectorCommand {
 export interface ProjectorState {
   status: ProjectorStatus | null;
   command: ProjectorCommand | null;
+  access: ProjectorAccess;
 }
 
 export const REMOTE_KEYS = ["up", "down", "left", "right", "ok", "back", "playpause", "forward", "rewind", "volup", "voldown"] as const;
@@ -92,6 +99,14 @@ export function isRemoteKey(v: unknown): v is RemoteKey {
 
 export function isProjectorMode(v: unknown): v is ProjectorMode {
   return typeof v === "string" && (PROJECTOR_MODES as readonly string[]).includes(v);
+}
+
+export function isProjectorProblem(v: unknown): v is ProjectorProblem {
+  return typeof v === "string" && (PROJECTOR_PROBLEMS as readonly string[]).includes(v);
+}
+
+export function isProjectorAccess(v: unknown): v is ProjectorAccess {
+  return typeof v === "string" && (PROJECTOR_ACCESS as readonly string[]).includes(v);
 }
 
 export function isPs4State(v: unknown): v is Ps4State {
@@ -125,6 +140,7 @@ export interface Store {
   setFeedbackHidden(id: string, hidden: boolean): Promise<boolean>;
   getProjector(): Promise<ProjectorState>;
   sendProjectorCommand(mode: ProjectorMode, now: Date): Promise<ProjectorCommand>;
+  setProjectorAccess(access: ProjectorAccess, now: Date): Promise<void>;
   pushRemote(input: RemoteInput, now: Date): Promise<number>;
 }
 

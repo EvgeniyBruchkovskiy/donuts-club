@@ -44,6 +44,7 @@ class ControlService : Service() {
         cloud.start()
         running = true
         thread(name = "ps4-monitor", isDaemon = true) { monitor() }
+        thread(name = "kino-guard", isDaemon = true) { guard() }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -80,6 +81,20 @@ class ControlService : Service() {
             }
             try {
                 Thread.sleep(POLL_MS)
+            } catch (_: InterruptedException) {
+                return
+            }
+        }
+    }
+
+    private fun guard() {
+        while (running) {
+            try {
+                KinoGuard.tick()
+            } catch (_: Exception) {
+            }
+            try {
+                Thread.sleep(KinoGuard.nextDelayMs)
             } catch (_: InterruptedException) {
                 return
             }

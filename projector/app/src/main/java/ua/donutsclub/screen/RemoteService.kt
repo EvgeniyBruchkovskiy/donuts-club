@@ -69,6 +69,10 @@ class RemoteService : AccessibilityService() {
     }
 
     fun press(key: String): String {
+        if (Controller.tvOnly) {
+            if ((key == "left" || key == "right") && onTabBar()) return "blocked tv"
+            if (key == "ok" && tvBlocked()) return "blocked tv"
+        }
         return when (key) {
             "up" -> imeKey(KeyEvent.KEYCODE_DPAD_UP) ?: move(View.FOCUS_UP)
             "down" -> imeKey(KeyEvent.KEYCODE_DPAD_DOWN) ?: move(View.FOCUS_DOWN)
@@ -90,6 +94,7 @@ class RemoteService : AccessibilityService() {
     }
 
     fun type(text: String): String {
+        if (Controller.tvOnly) return "blocked tv"
         val field = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         if (field != null && (field.isPassword || isPrivateField(field))) return "blocked field"
         val ime = RemoteIme.instance
@@ -120,6 +125,60 @@ class RemoteService : AccessibilityService() {
             if (node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return "typed into ${node.className}"
         }
         return "no field"
+    }
+
+    fun classify(): MegogoScreen {
+        val root = rootInActiveWindow ?: return MegogoScreen.NONE
+        if (root.packageName?.toString() != MEGOGO) return MegogoScreen.NONE
+        val nodes = (listOf(root) + descendants(root)).filter { it.isVisibleToUser }
+        val ids = nodes.mapNotNull { it.viewIdResourceName?.substringAfter(":id/", "") }.filter { it.isNotEmpty() }.toSet()
+        val text = nodes.joinToString("\n") { listOfNotNull(it.text, it.contentDescription).joinToString(" ") }
+        return when {
+            PROFILE_SCREEN.containsMatchIn(text) -> MegogoScreen.PROFILES
+            "phoneEditText" in ids || SIGN_IN.containsMatchIn(text) -> MegogoScreen.SIGN_IN
+            "Підключити" in text && PROMO.containsMatchIn(text) -> MegogoScreen.PROMO
+            "schedule_container" in ids -> MegogoScreen.TV_PLAYER
+            "btnWatch" in ids -> MegogoScreen.DETAIL
+            "playback_group" in ids || "ad_controls" in ids || "key_dispatch_layout" in ids -> MegogoScreen.VOD_PLAYER
+            "searchRoot" in ids || "searchBar" in ids -> MegogoScreen.SEARCH
+            "menuListView" in ids -> {
+                val selected = tabs(root).firstOrNull { it.isSelected }?.text?.toString()
+                if (selected == null || selected == TV_TAB) MegogoScreen.MAIN_TV else MegogoScreen.MAIN_OTHER
+            }
+            "progress" in ids -> MegogoScreen.LOADING
+            else -> MegogoScreen.OTHER
+        }
+    }
+
+    fun goBack() {
+        performGlobalAction(GLOBAL_ACTION_BACK)
+    }
+
+    fun selectTvTab(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val tab = tabs(root).firstOrNull { it.text?.toString() == TV_TAB } ?: return false
+        return tab.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+    }
+
+    private fun tabs(root: AccessibilityNodeInfo): List<AccessibilityNodeInfo> {
+        val menu = (listOf(root) + descendants(root)).firstOrNull { it.viewIdResourceName?.endsWith(":id/menuListView") == true } ?: return emptyList()
+        return (0 until menu.childCount).mapNotNull { menu.getChild(it) }
+    }
+
+    private fun onTabBar(): Boolean {
+        val focused = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        return focused.parent?.viewIdResourceName?.endsWith(":id/menuListView") == true
+    }
+
+    private fun tvBlocked(): Boolean {
+        val focused = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        val id = focused?.viewIdResourceName.orEmpty()
+        if (TV_BLOCKED.any { id.endsWith(":id/$it") }) return true
+        return when (classify()) {
+            MegogoScreen.MAIN_OTHER -> focused?.text?.toString() != TV_TAB
+            MegogoScreen.DETAIL, MegogoScreen.SEARCH -> true
+            else -> false
+        }
     }
 
     private fun imeKey(code: Int): String? = if (RemoteIme.instance?.key(code) == true) "ime" else null
@@ -250,8 +309,12 @@ class RemoteService : AccessibilityService() {
         private val PLAY_IDS = listOf("btnWatch", "btnPlay", "watchButton", "playButton")
         private val PROFILE_SCREEN = Regex("Хто дивиться|Кто смотрит|Додати профіль|Змінити профіль", RegexOption.IGNORE_CASE)
         private val PAYMENT_SCREEN = Regex("Спосіб оплати|Способ оплаты|Оплатити|Оплатить|Підтвердіть покупку|Підтвердити покупку|Номер картки|Введіть PIN|Введите PIN|PIN-код", RegexOption.IGNORE_CASE)
-        private val PAY_BUTTON = Regex("Купити|Купить|Придбати|Оплат|Орендувати|Оренда|Підписк|Подписк|Оформити|Тариф|грн|₴", RegexOption.IGNORE_CASE)
+        private val PAY_BUTTON = Regex("Купити|Купить|Придбати|Підключити|Подключить|Оплат|Орендувати|Оренда|Підписк|Подписк|Оформити|Тариф|грн|₴", RegexOption.IGNORE_CASE)
         private val PRICE = Regex("\\d+\\s*(грн|₴)|Купити за|Оренда за", RegexOption.IGNORE_CASE)
+        private const val TV_TAB = "Телеканали"
+        private val TV_BLOCKED = listOf("catalogueItemView", "searchItemView")
+        private val SIGN_IN = Regex("Для входу або реєстрації|Для входа или регистрации", RegexOption.IGNORE_CASE)
+        private val PROMO = Regex("передплат|подписк|знижк|скидк", RegexOption.IGNORE_CASE)
         private val PRIVATE_FIELDS = listOf("phone", "email", "password", "login", "code", "promo")
         private val BLOCKED = listOf("exitItemView", "accountItemView", "tariffsItemView", "profileItemView", "button_sign_in")
 

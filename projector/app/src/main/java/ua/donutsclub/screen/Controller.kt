@@ -28,11 +28,22 @@ object Controller {
         get() = if (mode == Mode.PS && hdmiSignal == true) Ps4State.AWAKE else ps4
 
     @Volatile
+    var tvOnly: Boolean = false
+
+    @Volatile
+    var problem: String? = null
+
+    @Volatile
+    var kinoSince: Long = 0L
+        private set
+
+    @Volatile
     private var lastActivityAt: Long = SystemClock.elapsedRealtime()
 
     private lateinit var app: Context
     private val main = Handler(Looper.getMainLooper())
     private var overlay: PsOverlay? = null
+    private var kinoOverlay: KinoOverlay? = null
 
     fun init(context: Context) {
         if (!::app.isInitialized) app = context.applicationContext
@@ -43,32 +54,55 @@ object Controller {
     }
 
     fun setMode(target: Mode) {
+        val entering = target == Mode.KINO && mode != Mode.KINO
         mode = target
         hdmiSignal = null
+        problem = null
+        if (entering) kinoSince = SystemClock.elapsedRealtime()
         touch()
         main.post {
             when (target) {
                 Mode.IDLE -> {
                     hideOverlay()
+                    hideKinoWait()
                     openIdle()
                 }
                 Mode.PS -> {
+                    hideKinoWait()
                     openHdmi()
                     updateOverlay()
                 }
                 Mode.KINO -> {
                     hideOverlay()
+                    if (entering) showKinoWait(false)
                     openMegogo()
                 }
             }
         }
     }
 
+    fun showKinoWait(error: Boolean) {
+        if (!::app.isInitialized) return
+        main.post {
+            if (mode != Mode.KINO) return@post
+            val current = kinoOverlay ?: KinoOverlay(app).also { kinoOverlay = it }
+            current.show(error)
+        }
+    }
+
+    fun hideKinoWait() {
+        main.post { kinoOverlay?.hide() }
+    }
+
     fun onIdleVisible() {
         mode = Mode.IDLE
         hdmiSignal = null
+        problem = null
         touch()
-        main.post { hideOverlay() }
+        main.post {
+            hideOverlay()
+            kinoOverlay?.hide()
+        }
     }
 
     fun onPs4State(state: Ps4State) {
@@ -96,7 +130,10 @@ object Controller {
     }
 
     fun shutdown() {
-        main.post { hideOverlay() }
+        main.post {
+            hideOverlay()
+            kinoOverlay?.hide()
+        }
     }
 
     private fun updateOverlay() {

@@ -21,20 +21,20 @@ describe("parseMode", () => {
 
 describe("projectorView", () => {
   it("is offline with nothing reported", () => {
-    expect(projectorView({ status: null, command: null }, NOW)).toEqual({ online: false, status: null, command: null });
+    expect(projectorView({ status: null, command: null, access: "all" }, NOW)).toEqual({ online: false, access: "all", status: null, command: null });
   });
 
   it("is online while the status is fresher than 90 s", () => {
-    const view = projectorView({ status: { mode: "ps", ps4: "awake", idleIn: 600, at: ago(89) }, command: { mode: "ps", seq: 3, at: ago(120) } }, NOW);
-    expect(view).toEqual({ online: true, status: { mode: "ps", ps4: "awake", idleIn: 600, ageSec: 89 }, command: { mode: "ps", seq: 3, ageSec: 120 } });
-    expect(projectorView({ status: { mode: "idle", ps4: "offline", idleIn: -1, at: ago(90) }, command: null }, NOW).online).toBe(false);
+    const view = projectorView({ status: { mode: "ps", ps4: "awake", idleIn: 600, at: ago(89) }, command: { mode: "ps", seq: 3, at: ago(120) }, access: "all" }, NOW);
+    expect(view).toEqual({ online: true, access: "all", status: { mode: "ps", ps4: "awake", idleIn: 600, ageSec: 89 }, command: { mode: "ps", seq: 3, ageSec: 120 } });
+    expect(projectorView({ status: { mode: "idle", ps4: "offline", idleIn: -1, at: ago(90) }, command: null, access: "all" }, NOW).online).toBe(false);
   });
 });
 
 describe("readProjector", () => {
   it("drops malformed device data", () => {
-    expect(readProjector(null)).toEqual({ status: null, command: null });
-    expect(readProjector({ status: { mode: "disco", at: NOW }, command: { mode: "kino", seq: 0, at: NOW } })).toEqual({ status: null, command: null });
+    expect(readProjector(null)).toEqual({ status: null, command: null, access: "all" });
+    expect(readProjector({ status: { mode: "disco", at: NOW }, command: { mode: "kino", seq: 0, at: NOW }, access: "films" })).toEqual({ status: null, command: null, access: "all" });
     expect(readProjector({ status: { mode: "kino", at: "yesterday" } }).status).toBeNull();
   });
 
@@ -51,6 +51,7 @@ describe("staffAction: projector", () => {
     store.projector.status = { mode: "idle", ps4: "standby", idleIn: -1, at: ago(5) };
     expect(await staffAction({ pin: PIN, action: "projector" }, IP, PIN, deps)).toEqual({
       online: true,
+      access: "all",
       status: { mode: "idle", ps4: "standby", idleIn: -1, ageSec: 5 },
       command: null,
     });
@@ -60,6 +61,7 @@ describe("staffAction: projector", () => {
     const { deps, store } = makeDeps(NOW);
     expect(await staffAction({ pin: PIN, action: "projectorSet", mode: "kino" }, IP, PIN, deps)).toEqual({
       online: false,
+      access: "all",
       status: null,
       command: { mode: "kino", seq: 1, ageSec: 0 },
     });
@@ -81,3 +83,30 @@ describe("staffAction: projector", () => {
     expect(store.projector.command).toBeNull();
   });
 });
+
+describe("projector access and problems", () => {
+  it("reads the access switch and known problems only", () => {
+    const state = readProjector({ access: "tv", status: { mode: "kino", ps4: "offline", idleIn: 900, at: NOW, problem: "megogo_loading" } });
+    expect(state.access).toBe("tv");
+    expect(state.status?.problem).toBe("megogo_loading");
+    expect(readProjector({ status: { mode: "kino", at: NOW, problem: "hacked" } }).status).not.toHaveProperty("problem");
+  });
+
+  it("shows a problem only while the projector is online", () => {
+    const status = { mode: "kino" as const, ps4: "offline" as const, idleIn: 900, at: ago(10), problem: "megogo_signed_out" as const };
+    expect(projectorView({ status, command: null, access: "tv" }, NOW).status?.problem).toBe("megogo_signed_out");
+    expect(projectorView({ status: { ...status, at: ago(200) }, command: null, access: "tv" }, NOW).status).not.toHaveProperty("problem");
+  });
+
+  it("lets staff switch between everything and TV only", async () => {
+    const { deps, store } = makeDeps(NOW);
+    const view = await staffAction({ pin: PIN, action: "projectorAccess", access: "tv" }, IP, PIN, deps);
+    expect(view).toMatchObject({ access: "tv" });
+    expect(store.projector.access).toBe("tv");
+    await expect(staffAction({ pin: PIN, action: "projectorAccess", access: "films" }, IP, PIN, deps)).rejects.toMatchObject({
+      code: "invalid-argument",
+      message: "Невідомий режим доступу.",
+    });
+  });
+});
+

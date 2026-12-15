@@ -97,6 +97,32 @@ object Screens {
         return root
     }
 
+    fun kinoWait(context: Context, error: Boolean): View {
+        val u = Units(context)
+        val root = FrameLayout(context).apply { setBackgroundColor(Brand.BLACK) }
+        val column = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        val donut = logo(context)
+        column.addView(donut, LinearLayout.LayoutParams(u.px(34f), u.px(34f)))
+        val title = if (error) "Щось пішло не так" else "Вмикаємо ТБ…"
+        val hint = if (error) "Попросіть баристу допомогти —\nвона вже бачить, що сталося" else "Зачекайте кілька секунд"
+        column.addView(
+            label(context, title, u.size(7f), Brand.PINK, 900).apply { gravity = Gravity.CENTER },
+            topMargin(u.px(4f))
+        )
+        column.addView(
+            label(context, hint, u.size(3.8f), Brand.CREAM, 600).apply { gravity = Gravity.CENTER },
+            topMargin(u.px(2.5f))
+        )
+        root.addView(column, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
+        if (!error) {
+            pulse(donut, PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.06f), 900L, PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.06f))
+        }
+        return root
+    }
+
     fun psHint(context: Context): View {
         val u = Units(context)
         val root = FrameLayout(context).apply { setBackgroundColor(Brand.BLACK) }

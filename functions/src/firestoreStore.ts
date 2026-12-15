@@ -1,5 +1,5 @@
 import { Timestamp, type Firestore } from "firebase-admin/firestore";
-import { appendRemote, canClaim, isProjectorMode, isPs4State, type CacheEntry, type Feedback, type GameTicket, type LedgerEntry, type LedgerOutcome, type LedgerStatus, type ProjectorCommand, type ProjectorMode, type ProjectorState, type ProjectorStatus, type Profile, type RateWindow, type RemoteInput, type Store } from "./store.js";
+import { appendRemote, canClaim, isProjectorAccess, isProjectorMode, isProjectorProblem, isPs4State, type CacheEntry, type Feedback, type GameTicket, type LedgerEntry, type LedgerOutcome, type LedgerStatus, type ProjectorAccess, type ProjectorCommand, type ProjectorMode, type ProjectorState, type ProjectorStatus, type Profile, type RateWindow, type RemoteInput, type Store } from "./store.js";
 
 // Collections (all closed to clients by firestore.rules; Admin SDK bypasses rules):
 //   profiles/{uid}          uid → Poster client_id
@@ -127,6 +127,10 @@ export class FirestoreStore implements Store {
     });
   }
 
+  async setProjectorAccess(access: ProjectorAccess, now: Date): Promise<void> {
+    await this.db.doc(PROJECTOR_DOC).set({ access, accessAt: Timestamp.fromDate(now) }, { merge: true });
+  }
+
   async pushRemote(input: RemoteInput, now: Date): Promise<number> {
     const ref = this.db.doc(PROJECTOR_DOC);
     return this.db.runTransaction(async (tx) => {
@@ -152,7 +156,7 @@ function asRecord(v: unknown): Record<string, unknown> | null {
 
 export function readProjector(raw: unknown): ProjectorState {
   const d = asRecord(raw);
-  return { status: readStatus(d?.status), command: readCommand(d?.command) };
+  return { status: readStatus(d?.status), command: readCommand(d?.command), access: isProjectorAccess(d?.access) ? d.access : "all" };
 }
 
 function readStatus(v: unknown): ProjectorStatus | null {
@@ -165,6 +169,7 @@ function readStatus(v: unknown): ProjectorStatus | null {
     ps4: isPs4State(s.ps4) ? s.ps4 : "unknown",
     idleIn: Number.isFinite(idle) && idle >= 0 ? Math.min(Math.round(idle), 86_400) : -1,
     at,
+    ...(isProjectorProblem(s.problem) ? { problem: s.problem } : {}),
   };
 }
 

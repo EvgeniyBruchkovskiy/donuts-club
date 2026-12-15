@@ -1,9 +1,13 @@
 export type ProjectorMode = "idle" | "ps" | "kino";
 export type Ps4State = "awake" | "standby" | "offline" | "unknown";
 
+export type ProjectorAccess = "all" | "tv";
+export type ProjectorProblem = "megogo_loading" | "megogo_closed" | "megogo_signed_out" | "megogo_profile";
+
 export interface ProjectorView {
   online: boolean;
-  status: { mode: ProjectorMode; ps4: Ps4State; idleIn: number; ageSec: number } | null;
+  access?: ProjectorAccess;
+  status: { mode: ProjectorMode; ps4: Ps4State; idleIn: number; ageSec: number; problem?: ProjectorProblem } | null;
   command: { mode: ProjectorMode; seq: number; ageSec: number } | null;
 }
 
@@ -12,7 +16,8 @@ export interface Pending {
   sentAt: number;
 }
 
-export const POLL_MS = 5_000;
+export const POLL_MS = 3_000;
+export const PENDING_POLL_MS = 1_500;
 export const IDLE_PAUSE_MS = 5 * 60_000;
 export const SLOW_SWITCH_MS = 20_000;
 
@@ -21,6 +26,18 @@ export const MODE_LABEL: Record<ProjectorMode, string> = {
   ps: "PlayStation 4",
   kino: "Телебачення",
 };
+
+export const PROBLEM_TEXT: Record<ProjectorProblem, string> = {
+  megogo_loading: "MEGOGO дуже довго завантажується. Перевірте інтернет у кафе; якщо не допоможе — вимкніть і увімкніть проектор.",
+  megogo_closed: "MEGOGO не відкрився. Натисніть «Телебачення» ще раз; якщо не допоможе — перезапустіть проектор.",
+  megogo_signed_out: "MEGOGO вийшов з акаунта. Увійдіть у MEGOGO на проекторі звичайним пультом.",
+  megogo_profile: "MEGOGO просить вибрати профіль. Оберіть «DONUTS» звичайним пультом проектора.",
+};
+
+export function problemText(view: ProjectorView): string {
+  const problem = view.online ? view.status?.problem : undefined;
+  return problem ? PROBLEM_TEXT[problem] ?? "" : "";
+}
 
 export const PS4_LABEL: Record<Ps4State, string> = {
   awake: "увімкнена",

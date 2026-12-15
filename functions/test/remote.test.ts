@@ -39,14 +39,14 @@ describe("appendRemote", () => {
 describe("remoteAction", () => {
   it("queues keys and text while the projector shows the cinema", async () => {
     const { deps, store } = kino();
-    expect(await remoteAction({ key: "right" }, IP, deps)).toEqual({ ready: true });
-    expect(await remoteAction({ text: "Шрек" }, IP, deps)).toEqual({ ready: true });
+    expect(await remoteAction({ key: "right" }, IP, deps)).toEqual({ ready: true, access: "all", problem: null });
+    expect(await remoteAction({ text: "Шрек" }, IP, deps)).toEqual({ ready: true, access: "all", problem: null });
     expect(store.remote).toEqual({ seq: 2, at: NOW, events: [{ key: "right", seq: 1 }, { text: "Шрек", seq: 2 }] });
   });
 
   it("answers a readiness check without queueing anything", async () => {
     const { deps, store } = kino();
-    expect(await remoteAction({}, IP, deps)).toEqual({ ready: true });
+    expect(await remoteAction({}, IP, deps)).toEqual({ ready: true, access: "all", problem: null });
     expect(store.remote).toBeNull();
   });
 
@@ -65,6 +65,18 @@ describe("remoteAction", () => {
     const { deps } = kino();
     for (let i = 0; i < 240; i++) await remoteAction({ key: "down" }, IP, deps);
     await expect(remoteAction({ key: "down" }, IP, deps)).rejects.toMatchObject({ code: "resource-exhausted" });
-    expect(await remoteAction({ key: "down" }, "other", deps)).toEqual({ ready: true });
+    expect(await remoteAction({ key: "down" }, "other", deps)).toMatchObject({ ready: true });
   });
 });
+
+describe("remoteAction with TV only", () => {
+  it("keeps the keys, refuses search text and reports a problem", async () => {
+    const { deps, store } = kino();
+    store.projector.access = "tv";
+    store.projector.status = { mode: "kino", ps4: "unknown", idleIn: 900, at: ago(5), problem: "megogo_loading" };
+    expect(await remoteAction({ key: "down" }, IP, deps)).toEqual({ ready: true, access: "tv", problem: "megogo_loading" });
+    await expect(remoteAction({ text: "Шрек" }, IP, deps)).rejects.toMatchObject({ code: "failed-precondition" });
+    expect(store.remote?.events).toEqual([{ key: "down", seq: 1 }]);
+  });
+});
+

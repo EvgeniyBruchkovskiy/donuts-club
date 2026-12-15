@@ -177,9 +177,12 @@ export class MemoryStore implements Store {
     if (f) f.hidden = hidden;
     return Boolean(f);
   }
-  projector: ProjectorState = { status: null, command: null };
+  projector: ProjectorState = { status: null, command: null, access: "all" };
   async getProjector() {
-    return { status: this.projector.status && { ...this.projector.status }, command: this.projector.command && { ...this.projector.command } };
+    return { status: this.projector.status && { ...this.projector.status }, command: this.projector.command && { ...this.projector.command }, access: this.projector.access };
+  }
+  async setProjectorAccess(access: ProjectorState["access"]) {
+    this.projector = { ...this.projector, access };
   }
   async sendProjectorCommand(mode: ProjectorMode, now: Date) {
     const command: ProjectorCommand = { mode, seq: (this.projector.command?.seq ?? 0) + 1, at: now };

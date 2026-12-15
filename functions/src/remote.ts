@@ -1,7 +1,7 @@
 import { MSG, UserError } from "./errors.js";
 import type { FeedbackDeps } from "./feedback.js";
 import { ONLINE_MS } from "./projector.js";
-import { isRemoteKey, rateStep, type RemoteInput } from "./store.js";
+import { isRemoteKey, rateStep, type ProjectorAccess, type ProjectorProblem, type RemoteInput } from "./store.js";
 
 const TEXT_MAX = 100;
 const RATE = { limit: 240, windowMs: 60_000 };
@@ -21,15 +21,16 @@ export function parseRemote(raw: unknown): RemoteInput | null {
   return null;
 }
 
-export async function remoteAction(raw: unknown, ip: string, deps: FeedbackDeps): Promise<{ ready: true }> {
+export async function remoteAction(raw: unknown, ip: string, deps: FeedbackDeps): Promise<{ ready: true; access: ProjectorAccess; problem: ProjectorProblem | null }> {
   const now = deps.now();
   const input = parseRemote(raw);
   const allowed = await deps.store.hitRateLimit(`remote:${ip}`, (prev) => rateStep(prev, now.getTime(), RATE.limit, RATE.windowMs));
   if (!allowed) throw new UserError("resource-exhausted", MSG.tooManyRequests);
 
-  const { status } = await deps.store.getProjector();
+  const { status, access } = await deps.store.getProjector();
   if (!status || now.getTime() - status.at.getTime() >= ONLINE_MS) throw new UserError("unavailable", MSG.remoteOffline);
   if (status.mode !== "kino") throw new UserError("failed-precondition", MSG.remoteNotKino);
+  if (input && "text" in input && access === "tv") throw new UserError("failed-precondition", MSG.remoteTvOnly);
   if (input) await deps.store.pushRemote(input, now);
-  return { ready: true };
+  return { ready: true, access, problem: status.problem ?? null };
 }

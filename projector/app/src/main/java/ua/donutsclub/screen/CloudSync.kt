@@ -23,7 +23,7 @@ class CloudSync(context: Context) {
     private var idToken: String? = null
     private var tokenUntil = 0L
     private var lastWriteAt = 0L
-    private var lastSent: Pair<Mode, Ps4State>? = null
+    private var lastSent: Triple<Mode, Ps4State, String?>? = null
     private var lastRemoteSeq = -1L
     private var lastRemoteAt = 0L
     private var lastShotSeq = -1L
@@ -69,20 +69,21 @@ class CloudSync(context: Context) {
         val token = token(cfg)
         val applied = pullCommand(cfg, token)
         val now = SystemClock.elapsedRealtime()
-        val current = Controller.mode to Controller.ps4View
+        val current = Triple(Controller.mode, Controller.ps4View, Controller.problem)
         if (applied || current != lastSent || now - lastWriteAt >= HEARTBEAT_MS) {
-            pushStatus(cfg, token, current.first, current.second)
+            pushStatus(cfg, token, current.first, current.second, current.third)
             lastSent = current
             lastWriteAt = now
         }
     }
 
     private fun pullCommand(cfg: Config, token: String): Boolean {
-        val res = request("GET", "${docUrl(cfg)}?mask.fieldPaths=command&mask.fieldPaths=remote&mask.fieldPaths=shot", null, cfg, token)
+        val res = request("GET", "${docUrl(cfg)}?mask.fieldPaths=command&mask.fieldPaths=remote&mask.fieldPaths=shot&mask.fieldPaths=access", null, cfg, token)
         if (res.code == 404) return false
         res.check()
         val fields = JSONObject(res.body).optJSONObject("fields") ?: return false
         val serverNow = res.date ?: Instant.now()
+        Controller.tvOnly = fields.optJSONObject("access")?.optString("stringValue") == "tv"
         val applied = applyCommand(fields, serverNow)
         applyRemote(fields, serverNow)
         applyShot(fields, serverNow, cfg, token)
@@ -160,11 +161,12 @@ class CloudSync(context: Context) {
         return true
     }
 
-    private fun pushStatus(cfg: Config, token: String, mode: Mode, ps4: Ps4State) {
+    private fun pushStatus(cfg: Config, token: String, mode: Mode, ps4: Ps4State, problem: String?) {
         val status = JSONObject()
             .put("mode", JSONObject().put("stringValue", mode.key))
             .put("ps4", JSONObject().put("stringValue", ps4.key))
             .put("idleIn", JSONObject().put("integerValue", Controller.secondsToIdle().toString()))
+        if (problem != null) status.put("problem", JSONObject().put("stringValue", problem))
         val write = JSONObject()
             .put("update", JSONObject()
                 .put("name", docName(cfg))
@@ -250,7 +252,7 @@ class CloudSync(context: Context) {
     }
 
     companion object {
-        private const val POLL_MS = 5000L
+        private const val POLL_MS = 2000L
         private const val HEARTBEAT_MS = 30_000L
         private const val MAX_COMMAND_AGE_MS = 10 * 60_000L
         private const val KEY_SEQ = "lastSeq"

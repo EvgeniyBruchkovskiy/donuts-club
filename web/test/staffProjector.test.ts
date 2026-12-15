@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agoText, idleText, isProjectorView, offlineText, switchState, type ProjectorView } from "../src/staff/projector";
+import { agoText, idleText, isProjectorView, offlineText, problemText, switchState, type ProjectorView } from "../src/staff/projector";
 
 const view = (v: Partial<ProjectorView>): ProjectorView => ({ online: true, status: null, command: null, ...v });
 
@@ -50,3 +50,13 @@ describe("switchState", () => {
     expect(switchState(view({ command: { mode: "kino", seq: 5, ageSec: 0 } }), pending, 1_030_000)).toBe("done");
   });
 });
+
+describe("problemText", () => {
+  it("explains a problem only while the projector is online", () => {
+    const status = { mode: "kino" as const, ps4: "offline" as const, idleIn: 900, ageSec: 3, problem: "megogo_signed_out" as const };
+    expect(problemText(view({ status }))).toMatch(/вийшов з акаунта/);
+    expect(problemText(view({ online: false, status }))).toBe("");
+    expect(problemText(view({ status: { ...status, problem: undefined } }))).toBe("");
+  });
+});
+
