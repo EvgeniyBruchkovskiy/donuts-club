@@ -22,9 +22,13 @@ export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 
 ## Встановлення (ADB по Wi-Fi)
 
+Адреса проектора в мережі кафе — `192.168.0.211` (MAC `58:ae:55:80:72:d1`). Вона може змінитися після зміни Wi-Fi чи роутера: тоді знайдіть пристрій із відкритим портом 8080 і цим MAC у `arp -a`.
+
+Після перезавантаження проектор іноді забуває дозвіл ADB для Mac: запустіть `adb connect` кілька разів поспіль і натисніть «Дозволити» на екрані проектора.
+
 ```bash
-ADB="$HOME/platform-tools/adb -s 192.168.1.105:5555"
-~/platform-tools/adb connect 192.168.1.105:5555
+ADB="$HOME/platform-tools/adb -s 192.168.0.211:5555"
+~/platform-tools/adb connect 192.168.0.211:5555
 $ADB install -r app/build/outputs/apk/debug/app-debug.apk
 $ADB shell appops set ua.donutsclub.screen SYSTEM_ALERT_WINDOW allow
 $ADB shell ime enable ua.donutsclub.screen/.RemoteIme
@@ -44,7 +48,7 @@ $ADB shell am start -n ua.donutsclub.screen/.IdleActivity
 ## Перевірка
 
 ```bash
-curl http://192.168.1.105:8080/status     # "cloud":"ok", "hdmi": true/false/null
-curl http://192.168.1.105:8080/mode/kino   # idle | ps | kino
-curl http://192.168.1.105:8080/remote/down # клавіші пульта (лише в «Кіно»)
+curl http://192.168.0.211:8080/status     # "cloud":"ok", "hdmi": true/false/null
+curl http://192.168.0.211:8080/mode/kino   # idle | ps | kino
+curl http://192.168.0.211:8080/remote/down # клавіші пульта (лише в «Кіно»)
 ```
