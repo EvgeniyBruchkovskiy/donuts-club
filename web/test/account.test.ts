@@ -75,5 +75,7 @@ describe("errorMessage", () => {
   it("maps auth codes", () => expect(errorMessage({ code: "auth/invalid-verification-code" })).toMatch(/Невірний код/));
   it("passes server Ukrainian messages through", () =>
     expect(errorMessage({ code: "functions/invalid-argument", message: "Вкажіть ім'я (від 2 до 50 літер)." })).toBe("Вкажіть ім'я (від 2 до 50 літер)."));
+  it("drops the HTTP status the SDK appends", () =>
+    expect(errorMessage({ code: "functions/failed-precondition", message: "Невірний PIN. [400]" })).toBe("Невірний PIN."));
   it("has a generic fallback", () => expect(errorMessage(new Error("x"))).toMatch(/Щось пішло не так/));
 });

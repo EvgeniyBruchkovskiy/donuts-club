@@ -7,6 +7,10 @@ describe("remoteMessage", () => {
     expect(remoteMessage({ code: "functions/unavailable", message: "Проектор зараз не на зв’язку." })).toBe("Проектор зараз не на зв’язку.");
   });
 
+  it("drops the HTTP status the SDK appends", () => {
+    expect(remoteMessage({ code: "functions/failed-precondition", message: "Пульт працює, коли на проекторі увімкнене ТБ. Попросіть баристу. [400]" })).toBe("Пульт працює, коли на проекторі увімкнене ТБ. Попросіть баристу.");
+  });
+
   it("replaces English transport errors", () => {
     expect(remoteMessage({ code: "functions/unavailable", message: "unavailable" })).toBe("Немає зв’язку. Перевірте інтернет і спробуйте ще раз.");
     expect(remoteMessage({ code: "functions/resource-exhausted", message: "Resource exhausted" })).toBe("Забагато натискань. Зачекайте хвилинку.");

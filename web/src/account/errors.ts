@@ -23,12 +23,16 @@ const FUNCTIONS: Record<string, string> = {
   "functions/internal": "Щось пішло не так. Спробуйте пізніше.",
 };
 
+export function serverText(message: string): string {
+  return message.replace(/\s*\[\d{3}\]$/, "");
+}
+
 export function errorMessage(err: unknown): string {
   const e = err as { code?: string; message?: string };
   const code = e?.code ?? "";
   if (AUTH[code]) return AUTH[code];
   // Server-side HttpsError messages (invalid-argument, failed-precondition…) are already Ukrainian.
-  if ((code === "functions/invalid-argument" || code === "functions/failed-precondition") && e.message) return e.message;
+  if ((code === "functions/invalid-argument" || code === "functions/failed-precondition") && e.message) return serverText(e.message);
   if (FUNCTIONS[code]) return FUNCTIONS[code];
   return "Щось пішло не так. Спробуйте ще раз.";
 }

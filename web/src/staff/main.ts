@@ -2,7 +2,7 @@ import "../styles/main.css";
 import "../styles/account.css";
 import "../styles/feedback.css";
 import { httpsCallable } from "firebase/functions";
-import { errorMessage } from "../account/errors";
+import { errorMessage, serverText } from "../account/errors";
 import { prettyPhone, purchaseDate } from "../account/format";
 import { functions } from "../lib/firebaseApp";
 import { IDLE_PAUSE_MS, idleText, isProjectorView, MODE_LABEL, offlineText, POLL_MS, PS4_LABEL, switchState, type Pending, type ProjectorMode, type ProjectorView } from "./projector";
@@ -31,7 +31,7 @@ function show(state: "loading" | "pin" | "panel") {
 /** Our server messages (wrong PIN, lockout) are Ukrainian; pass them through. */
 function message(err: unknown): string {
   const e = err as { code?: string; message?: string };
-  if (e?.code === "functions/resource-exhausted" && e.message) return e.message;
+  if (e?.code === "functions/resource-exhausted" && e.message) return serverText(e.message);
   return errorMessage(err);
 }
 
