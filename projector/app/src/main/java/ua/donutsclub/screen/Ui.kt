@@ -68,7 +68,7 @@ object Screens {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(u.px(6f), 0, 0, 0)
         }
-        column.addView(label(context, "Хочете пограти\nабо подивитися кіно?", u.size(6.6f), Brand.PINK, 900))
+        column.addView(label(context, "Хочете пограти\nабо подивитися ТБ?", u.size(6.6f), Brand.PINK, 900))
         column.addView(
             label(context, "Підійдіть до баристи —\nвона допоможе обрати та все увімкне", u.size(3.6f), Brand.CREAM, 600),
             topMargin(u.px(3f))
@@ -77,7 +77,7 @@ object Screens {
         val pills = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         pills.addView(pill(context, u, "🎮  PlayStation 4"))
         pills.addView(
-            pill(context, u, "🎬  Кіно на MEGOGO"),
+            pill(context, u, "📺  Телебачення"),
             LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = u.px(2.4f) }
         )
         column.addView(pills, topMargin(u.px(5f)))
@@ -142,9 +142,9 @@ object Screens {
             orientation = LinearLayout.VERTICAL
             setPadding(u.px(3f), 0, 0, 0)
         }
-        text.addView(label(context, "Пульт для кіно 📱", u.size(3.4f), Brand.PINK, 900))
+        text.addView(label(context, "Пульт для ТБ 📱", u.size(3.4f), Brand.PINK, 900))
         text.addView(
-            label(context, "Скануйте код камерою телефона —\nшукайте фільм і керуйте MEGOGO самі", u.size(2.5f), Brand.CREAM, 600),
+            label(context, "Скануйте код камерою телефона —\nперемикайте й шукайте самі", u.size(2.5f), Brand.CREAM, 600),
             topMargin(u.px(1.4f))
         )
         text.addView(label(context, PultQr.LABEL, u.size(2.2f), Brand.MUTED, 700), topMargin(u.px(1.4f)))

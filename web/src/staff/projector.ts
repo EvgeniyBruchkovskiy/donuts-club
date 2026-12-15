@@ -19,7 +19,7 @@ export const SLOW_SWITCH_MS = 20_000;
 export const MODE_LABEL: Record<ProjectorMode, string> = {
   idle: "Очікування",
   ps: "PlayStation 4",
-  kino: "Кіно (MEGOGO)",
+  kino: "Телебачення",
 };
 
 export const PS4_LABEL: Record<Ps4State, string> = {

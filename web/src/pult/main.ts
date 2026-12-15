@@ -21,7 +21,7 @@ function setState(state: "wait" | "ready" | "error", text: string) {
   $("puStateText").textContent = text;
 }
 
-const READY = "Пульт підключено — керуйте кіно на екрані";
+const READY = "Пульт підключено — керуйте ТБ на екрані";
 
 function send(payload: Req, droppable = false): Promise<boolean> {
   if (droppable && pending >= MAX_QUEUE) return Promise.resolve(false);

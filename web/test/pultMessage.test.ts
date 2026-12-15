@@ -3,7 +3,7 @@ import { remoteMessage } from "../src/pult/message";
 
 describe("remoteMessage", () => {
   it("passes our Ukrainian server messages through", () => {
-    expect(remoteMessage({ code: "functions/failed-precondition", message: "Пульт працює, коли на проекторі увімкнене кіно." })).toBe("Пульт працює, коли на проекторі увімкнене кіно.");
+    expect(remoteMessage({ code: "functions/failed-precondition", message: "Пульт працює, коли на проекторі увімкнене ТБ." })).toBe("Пульт працює, коли на проекторі увімкнене ТБ.");
     expect(remoteMessage({ code: "functions/unavailable", message: "Проектор зараз не на зв’язку." })).toBe("Проектор зараз не на зв’язку.");
   });
 
