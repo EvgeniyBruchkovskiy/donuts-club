@@ -32,5 +32,16 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status"])
         && validStatus(request.resource.data.status);
     }
+
+    match /projector/shot {
+      allow create, update: if isProjector()
+        && request.resource.data.keys().hasAll(["seq", "at", "mode"])
+        && request.resource.data.keys().hasOnly(["seq", "at", "mode", "jpeg", "width", "height", "error"])
+        && request.resource.data.seq is int
+        && request.resource.data.at == request.time
+        && request.resource.data.mode in ["idle", "ps", "kino"]
+        && (!("jpeg" in request.resource.data) || (request.resource.data.jpeg is bytes && request.resource.data.jpeg.size() < 900000))
+        && (!("error" in request.resource.data) || (request.resource.data.error is string && request.resource.data.error.size() <= 200));
+    }
   }
 }

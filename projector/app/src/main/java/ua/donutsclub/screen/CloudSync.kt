@@ -2,6 +2,7 @@ package ua.donutsclub.screen
 
 import android.content.Context
 import android.os.SystemClock
+import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -25,6 +26,7 @@ class CloudSync(context: Context) {
     private var lastSent: Pair<Mode, Ps4State>? = null
     private var lastRemoteSeq = -1L
     private var lastRemoteAt = 0L
+    private var lastShotSeq = -1L
 
     fun start() {
         if (running) return
@@ -76,14 +78,45 @@ class CloudSync(context: Context) {
     }
 
     private fun pullCommand(cfg: Config, token: String): Boolean {
-        val res = request("GET", "${docUrl(cfg)}?mask.fieldPaths=command&mask.fieldPaths=remote", null, cfg, token)
+        val res = request("GET", "${docUrl(cfg)}?mask.fieldPaths=command&mask.fieldPaths=remote&mask.fieldPaths=shot", null, cfg, token)
         if (res.code == 404) return false
         res.check()
         val fields = JSONObject(res.body).optJSONObject("fields") ?: return false
         val serverNow = res.date ?: Instant.now()
         val applied = applyCommand(fields, serverNow)
         applyRemote(fields, serverNow)
+        applyShot(fields, serverNow, cfg, token)
         return applied
+    }
+
+    private fun applyShot(fields: JSONObject, serverNow: Instant, cfg: Config, token: String) {
+        val shot = fields.optJSONObject("shot")?.optJSONObject("mapValue")?.optJSONObject("fields")
+        if (shot == null) {
+            if (lastShotSeq < 0) lastShotSeq = 0
+            return
+        }
+        val seq = shot.optJSONObject("seq")?.optString("integerValue")?.toLongOrNull() ?: return
+        val previous = lastShotSeq
+        lastShotSeq = seq
+        if (previous >= 0 && seq <= previous) return
+        val at = shot.optJSONObject("at")?.optString("timestampValue")?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return
+        if (serverNow.toEpochMilli() - at.toEpochMilli() > MAX_SHOT_AGE_MS) return
+        val result = ScreenCapture.take()
+        val doc = JSONObject()
+            .put("seq", JSONObject().put("integerValue", seq.toString()))
+            .put("mode", JSONObject().put("stringValue", Controller.mode.key))
+        result.onSuccess {
+            doc.put("jpeg", JSONObject().put("bytesValue", Base64.encodeToString(it.jpeg, Base64.NO_WRAP)))
+                .put("width", JSONObject().put("integerValue", it.width.toString()))
+                .put("height", JSONObject().put("integerValue", it.height.toString()))
+        }.onFailure {
+            doc.put("error", JSONObject().put("stringValue", (it.message ?: "screenshot failed").take(200)))
+        }
+        val write = JSONObject()
+            .put("update", JSONObject().put("name", shotName(cfg)).put("fields", doc))
+            .put("updateTransforms", JSONArray().put(JSONObject().put("fieldPath", "at").put("setToServerValue", "REQUEST_TIME")))
+        val body = JSONObject().put("writes", JSONArray().put(write))
+        request("POST", "https://firestore.googleapis.com/v1/projects/${cfg.projectId}/databases/(default)/documents:commit", body, cfg, token).check()
     }
 
     private fun applyRemote(fields: JSONObject, serverNow: Instant) {
@@ -181,6 +214,8 @@ class CloudSync(context: Context) {
         }
     }
 
+    private fun shotName(cfg: Config) = "projects/${cfg.projectId}/databases/(default)/documents/projector/shot"
+
     private fun docName(cfg: Config) = "projects/${cfg.projectId}/databases/(default)/documents/projector/main"
 
     private fun docUrl(cfg: Config) = "https://firestore.googleapis.com/v1/${docName(cfg)}"
@@ -224,6 +259,7 @@ class CloudSync(context: Context) {
         private const val REMOTE_ACTIVE_MS = 3 * 60_000L
         private const val MAX_REMOTE_AGE_MS = 20_000L
         private const val REMOTE_GAP_MS = 250L
+        private const val MAX_SHOT_AGE_MS = 60_000L
 
         @Volatile
         var state: String = "starting"

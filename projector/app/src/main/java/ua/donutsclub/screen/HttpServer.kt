@@ -78,6 +78,11 @@ class HttpServer(private val port: Int) {
                             respond(out, 200, JSON, statusJson())
                         }
                     }
+                    path == "/shot.jpg" -> {
+                        val shot = ScreenCapture.take()
+                        shot.onSuccess { respondBytes(out, 200, "image/jpeg", it.jpeg) }
+                            .onFailure { respond(out, 503, JSON, "{\"error\":${JSONObject.quote(it.message ?: "failed")}}") }
+                    }
                     path.startsWith("/remote/") -> {
                         val result = RemoteService.handleKey(path.removePrefix("/remote/").trimEnd('/'))
                         respond(out, 200, JSON, "{\"result\":${JSONObject.quote(result)}}")
@@ -98,7 +103,10 @@ class HttpServer(private val port: Int) {
         "{\"mode\":\"${Controller.mode.key}\",\"ps4\":\"${Controller.ps4View.key}\",\"idleIn\":${Controller.secondsToIdle()},\"hdmi\":${Controller.hdmiSignal},\"cloud\":${JSONObject.quote(CloudSync.state)}}"
 
     private fun respond(out: OutputStream, code: Int, type: String, body: String) {
-        val bytes = body.toByteArray(Charsets.UTF_8)
+        respondBytes(out, code, type, body.toByteArray(Charsets.UTF_8))
+    }
+
+    private fun respondBytes(out: OutputStream, code: Int, type: String, bytes: ByteArray) {
         val reason = if (code == 200) "OK" else "Not Found"
         val head = "HTTP/1.1 $code $reason\r\n" +
             "Content-Type: $type\r\n" +
