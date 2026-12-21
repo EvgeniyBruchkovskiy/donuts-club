@@ -86,6 +86,31 @@ export interface ProjectorState {
   status: ProjectorStatus | null;
   command: ProjectorCommand | null;
   access: ProjectorAccess;
+  pult: PultHolders;
+}
+
+export type PultHolders = Record<string, number>;
+export const PULT_MAX = 2;
+export const PULT_HOLD_MS = 5 * 60_000;
+export const PULT_REFRESH_MS = 20_000;
+
+export function liveHolders(raw: unknown, nowMs: number): PultHolders {
+  const r = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const live: PultHolders = {};
+  for (const [id, at] of Object.entries(r)) {
+    if (typeof at === "number" && Number.isFinite(at) && at <= nowMs + 60_000 && nowMs - at < PULT_HOLD_MS) live[id] = at;
+  }
+  return live;
+}
+
+/** Who may use the guest remote: at most PULT_MAX phones, each held until PULT_HOLD_MS of silence (pure — unit tested). */
+export function pultStep(raw: unknown, client: string, nowMs: number, claim: boolean): { allowed: boolean; users: number; next: PultHolders | null } {
+  const live = liveHolders(raw, nowMs);
+  const count = Object.keys(live).length;
+  const held = client in live;
+  if (!held && count >= PULT_MAX) return { allowed: false, users: count, next: null };
+  if (!claim || (held && nowMs - live[client] < PULT_REFRESH_MS)) return { allowed: true, users: count, next: null };
+  return { allowed: true, users: held ? count : count + 1, next: { ...live, [client]: nowMs } };
 }
 
 export const REMOTE_KEYS = ["up", "down", "left", "right", "ok", "back", "playpause", "forward", "rewind", "volup", "voldown"] as const;
@@ -141,7 +166,9 @@ export interface Store {
   getProjector(): Promise<ProjectorState>;
   sendProjectorCommand(mode: ProjectorMode, now: Date): Promise<ProjectorCommand>;
   setProjectorAccess(access: ProjectorAccess, now: Date): Promise<void>;
-  pushRemote(input: RemoteInput, now: Date): Promise<number>;
+  /** Queues the input unless two other phones hold the remote; resolves false then. */
+  pushRemote(input: RemoteInput, client: string, now: Date): Promise<boolean>;
+  resetPult(): Promise<void>;
 }
 
 export const REMOTE_HISTORY = 20;

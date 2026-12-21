@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agoText, idleText, isProjectorView, offlineText, problemText, switchState, type ProjectorView } from "../src/staff/projector";
+import { agoText, idleText, isProjectorView, offlineText, problemText, switchState, type ProjectorView, pultText } from "../src/staff/projector";
 
 const view = (v: Partial<ProjectorView>): ProjectorView => ({ online: true, status: null, command: null, ...v });
 
@@ -60,3 +60,11 @@ describe("problemText", () => {
   });
 });
 
+
+describe("pultText", () => {
+  it("says how many guests hold the remote", () => {
+    expect(pultText(0)).toContain("ніхто");
+    expect(pultText(1)).toContain("1 гість");
+    expect(pultText(2)).toContain("більше не пустить");
+  });
+});

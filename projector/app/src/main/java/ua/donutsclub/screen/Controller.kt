@@ -44,9 +44,16 @@ object Controller {
     private val main = Handler(Looper.getMainLooper())
     private var overlay: PsOverlay? = null
     private var kinoOverlay: KinoOverlay? = null
+    private var blockOverlay: KinoOverlay? = null
+    private var muted = false
+
+    @Volatile
+    var channelBlock: Boolean? = null
+        private set
 
     fun init(context: Context) {
         if (!::app.isInitialized) app = context.applicationContext
+        Channels.init(app)
     }
 
     fun touch() {
@@ -55,6 +62,7 @@ object Controller {
 
     fun setMode(target: Mode) {
         val entering = target == Mode.KINO && mode != Mode.KINO
+        if (target != Mode.KINO) blockChannel(null)
         mode = target
         hdmiSignal = null
         problem = null
@@ -90,11 +98,37 @@ object Controller {
         }
     }
 
+    fun blockChannel(full: Boolean?) {
+        if (!::app.isInitialized || channelBlock == full) return
+        channelBlock = full
+        main.post {
+            if (full == null || mode != Mode.KINO) {
+                blockOverlay?.hide()
+                mute(false)
+            } else {
+                val current = blockOverlay ?: KinoOverlay(app).also { blockOverlay = it }
+                current.showBlocked(full)
+                mute(true)
+            }
+        }
+    }
+
+    private fun mute(on: Boolean) {
+        if (muted == on) return
+        muted = on
+        val audio = app.getSystemService(android.media.AudioManager::class.java) ?: return
+        try {
+            audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, if (on) android.media.AudioManager.ADJUST_MUTE else android.media.AudioManager.ADJUST_UNMUTE, 0)
+        } catch (_: Exception) {
+        }
+    }
+
     fun hideKinoWait() {
         main.post { kinoOverlay?.hide() }
     }
 
     fun onIdleVisible() {
+        blockChannel(null)
         mode = Mode.IDLE
         hdmiSignal = null
         problem = null
@@ -130,6 +164,7 @@ object Controller {
     }
 
     fun shutdown() {
+        blockChannel(null)
         main.post {
             hideOverlay()
             kinoOverlay?.hide()

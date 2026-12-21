@@ -7,6 +7,7 @@ export type ProjectorProblem = "megogo_loading" | "megogo_closed" | "megogo_sign
 export interface ProjectorView {
   online: boolean;
   access?: ProjectorAccess;
+  pult?: number;
   status: { mode: ProjectorMode; ps4: Ps4State; idleIn: number; ageSec: number; problem?: ProjectorProblem } | null;
   command: { mode: ProjectorMode; seq: number; ageSec: number } | null;
 }
@@ -48,6 +49,12 @@ export const PS4_LABEL: Record<Ps4State, string> = {
 
 export function isProjectorView(v: unknown): v is ProjectorView {
   return typeof v === "object" && v !== null && "online" in v && "status" in v && "command" in v;
+}
+
+export function pultText(users: number): string {
+  if (users <= 0) return "Зараз ніхто не керує. Одночасно можуть двоє гостей; телефон звільняє пульт після 5 хвилин без натискань.";
+  if (users === 1) return "Зараз керує 1 гість. Може приєднатися ще один.";
+  return "Зараз керують 2 гості — більше не пустить. «Звільнити пульт», якщо хтось просить, а пульт зайнятий.";
 }
 
 export function idleText(idleIn: number): string {

@@ -25,6 +25,7 @@ enum class MegogoScreen {
     PROFILES,
     MAIN_TV,
     MAIN_OTHER,
+    MENU,
     TV_PLAYER,
     VOD_PLAYER,
     DETAIL,

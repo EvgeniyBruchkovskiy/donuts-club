@@ -3,7 +3,7 @@ import type { CreateClientInput, PosterApi, PosterClientRecord, PosterTransactio
 import { walletConfig } from "../src/wallet/config.js";
 import type { PushResult, WalletDeps } from "../src/wallet/service.js";
 import type { WalletPass, WalletStore } from "../src/wallet/store.js";
-import { appendRemote, canClaim, type CacheEntry, type Feedback, type GameTicket, type LedgerEntry, type LedgerOutcome, type LedgerStatus, type ProjectorCommand, type ProjectorMode, type ProjectorState, type Profile, type RateWindow, type RemoteEvent, type RemoteInput, type Store } from "../src/store.js";
+import { appendRemote, canClaim, pultStep, type CacheEntry, type Feedback, type GameTicket, type LedgerEntry, type LedgerOutcome, type LedgerStatus, type ProjectorCommand, type ProjectorMode, type ProjectorState, type Profile, type RateWindow, type RemoteEvent, type RemoteInput, type Store } from "../src/store.js";
 
 export function client(over: Partial<PosterClientRecord> = {}): PosterClientRecord {
   return {
@@ -177,22 +177,28 @@ export class MemoryStore implements Store {
     if (f) f.hidden = hidden;
     return Boolean(f);
   }
-  projector: ProjectorState = { status: null, command: null, access: "all" };
+  projector: ProjectorState = { status: null, command: null, access: "all", pult: {} };
   async getProjector() {
-    return { status: this.projector.status && { ...this.projector.status }, command: this.projector.command && { ...this.projector.command }, access: this.projector.access };
+    return { status: this.projector.status && { ...this.projector.status }, command: this.projector.command && { ...this.projector.command }, access: this.projector.access, pult: { ...this.projector.pult } };
   }
   async setProjectorAccess(access: ProjectorState["access"]) {
     this.projector = { ...this.projector, access };
   }
   async sendProjectorCommand(mode: ProjectorMode, now: Date) {
     const command: ProjectorCommand = { mode, seq: (this.projector.command?.seq ?? 0) + 1, at: now };
-    this.projector = { ...this.projector, command };
+    this.projector = { ...this.projector, command, pult: {} };
     return { ...command };
   }
   remote: { seq: number; events: RemoteEvent[]; at: Date } | null = null;
-  async pushRemote(input: RemoteInput, now: Date) {
+  async pushRemote(input: RemoteInput, client: string, now: Date) {
+    const pult = pultStep(this.projector.pult, client, now.getTime(), true);
+    if (!pult.allowed) return false;
+    if (pult.next) this.projector = { ...this.projector, pult: pult.next };
     this.remote = { ...appendRemote(this.remote, input), at: now };
-    return this.remote.seq;
+    return true;
+  }
+  async resetPult() {
+    this.projector = { ...this.projector, pult: {} };
   }
 }
 

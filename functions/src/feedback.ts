@@ -219,6 +219,11 @@ export async function staffAction(raw: unknown, ip: string, pin: string, deps: F
       deps.log("info", "projector command", { mode, seq: command.seq });
       return projectorView(await deps.store.getProjector(), now);
     }
+    case "pultReset": {
+      await deps.store.resetPult();
+      deps.log("info", "pult reset", {});
+      return projectorView(await deps.store.getProjector(), now);
+    }
     case "projectorAccess": {
       const access = parseAccess(r.access);
       await deps.store.setProjectorAccess(access, now);

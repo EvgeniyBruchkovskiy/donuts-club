@@ -6,7 +6,6 @@ import android.content.Intent
 import android.graphics.Path
 import android.graphics.Rect
 import android.media.AudioManager
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -71,6 +70,7 @@ class RemoteService : AccessibilityService() {
     fun press(key: String): String {
         if (Controller.tvOnly) {
             if ((key == "left" || key == "right") && onTabBar()) return "blocked tv"
+            if (key == "left" && towardsMenu()) return "blocked tv"
             if (key == "ok" && tvBlocked()) return "blocked tv"
         }
         return when (key) {
@@ -95,36 +95,25 @@ class RemoteService : AccessibilityService() {
 
     fun type(text: String): String {
         if (Controller.tvOnly) return "blocked tv"
-        val field = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-        if (field != null && (field.isPassword || isPrivateField(field))) return "blocked field"
-        val ime = RemoteIme.instance
-        val target = field?.takeIf { looksLikeInput(it) } ?: rootInActiveWindow?.let { findSearch(it) }
-        if (ime != null && !ime.editing() && target != null) {
-            if (target != field) target.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-            ime.key(KeyEvent.KEYCODE_DPAD_CENTER)
-            Thread.sleep(700)
-            val now = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-            if (now != null && (now.isPassword || isPrivateField(now))) return "blocked field"
-        }
-        if (ime != null && ime.editing() && ime.text(text)) {
-            ime.enter()
-            return "ime typed"
-        }
-        val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
-        for (root in windows.mapNotNull { it.root } + listOfNotNull(rootInActiveWindow)) {
-            val field = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable } ?: findEditable(root) ?: continue
-            if (field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
-                field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
-                return "typed"
-            }
-        }
-        val root = rootInActiveWindow ?: return "no window"
-        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return "no field"
-        val candidates = listOf(focused) + descendants(focused)
-        for (node in candidates) {
-            if (node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return "typed into ${node.className}"
-        }
+        if (classify() != MegogoScreen.SEARCH && !openSearch()) return "no search"
+        if (typeIntoSearch(text)) return "typed search"
         return "no field"
+    }
+
+    fun currentChannel(): String? {
+        val root = rootInActiveWindow ?: return null
+        if (root.packageName?.toString() != MEGOGO) return null
+        val nodes = (listOf(root) + descendants(root)).filter { it.isVisibleToUser }
+        fun byId(id: String) = nodes.filter { it.viewIdResourceName?.endsWith(":id/$id") == true }.mapNotNull { it.text?.toString()?.trim() }.filter { it.isNotEmpty() }
+        byId("channelTitle").firstOrNull()?.let { return it }
+        if (nodes.any { it.viewIdResourceName?.endsWith(":id/channelsListView") == true }) return null
+        byId("channel_title").singleOrNull()?.let { return it }
+        val texts = nodes
+            .mapNotNull { it.text?.toString()?.trim() }
+            .filter { it.isNotEmpty() }
+        val time = texts.indexOfFirst { TIME_RANGE.matches(it) }
+        if (time < 0) return null
+        return texts.drop(time + 1).firstOrNull { !LIVE_BADGE.matches(it) }
     }
 
     fun classify(): MegogoScreen {
@@ -134,7 +123,8 @@ class RemoteService : AccessibilityService() {
         val ids = nodes.mapNotNull { it.viewIdResourceName?.substringAfter(":id/", "") }.filter { it.isNotEmpty() }.toSet()
         val text = nodes.joinToString("\n") { listOfNotNull(it.text, it.contentDescription).joinToString(" ") }
         return when {
-            PROFILE_SCREEN.containsMatchIn(text) -> MegogoScreen.PROFILES
+            PROFILE_CHOOSER.containsMatchIn(text) -> MegogoScreen.PROFILES
+            SIDE_MENU.containsMatchIn(text) -> MegogoScreen.MENU
             "phoneEditText" in ids || SIGN_IN.containsMatchIn(text) -> MegogoScreen.SIGN_IN
             "Підключити" in text && PROMO.containsMatchIn(text) -> MegogoScreen.PROMO
             "schedule_container" in ids -> MegogoScreen.TV_PLAYER
@@ -145,9 +135,91 @@ class RemoteService : AccessibilityService() {
                 val selected = tabs(root).firstOrNull { it.isSelected }?.text?.toString()
                 if (selected == null || selected == TV_TAB) MegogoScreen.MAIN_TV else MegogoScreen.MAIN_OTHER
             }
+            "menu_items_container" in ids && "container_list" in ids -> MegogoScreen.MAIN_TV
             "progress" in ids -> MegogoScreen.LOADING
             else -> MegogoScreen.OTHER
         }
+    }
+
+    private fun typeIntoSearch(text: String): Boolean {
+        val ime = RemoteIme.instance ?: return false
+        if (!startEditing(ime) || !ime.text(text)) return false
+        ime.enter()
+        return true
+    }
+
+    private fun startEditing(ime: RemoteIme): Boolean {
+        repeat(8) {
+            if (ime.editing()) return true
+            val focused = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            val id = focused?.viewIdResourceName.orEmpty()
+            val onTab = focused?.parent?.viewIdResourceName?.endsWith(":id/searchTabs") == true
+            val key = when {
+                id.endsWith(":id/searchBar") || id.endsWith(":id/$SEARCH_INPUT") -> KeyEvent.KEYCODE_DPAD_CENTER
+                onTab && focused?.text?.toString() == SEARCH_TAB -> KeyEvent.KEYCODE_DPAD_CENTER
+                onTab -> KeyEvent.KEYCODE_DPAD_LEFT
+                focused != null && isMenuItem(focused) -> KeyEvent.KEYCODE_DPAD_RIGHT
+                else -> KeyEvent.KEYCODE_DPAD_UP
+            }
+            ime.key(key)
+            Thread.sleep(600)
+            if (classify() != MegogoScreen.SEARCH) return false
+        }
+        return ime.editing()
+    }
+
+    private fun openSearch(): Boolean {
+        repeat(4) {
+            if (classify() == MegogoScreen.SEARCH) return true
+            val item = rootInActiveWindow?.let { root -> (listOf(root) + descendants(root)).firstOrNull { it.isVisibleToUser && it.viewIdResourceName?.endsWith(":id/$SEARCH_ITEM") == true } }
+            if (item != null) {
+                if (!item.performAction(AccessibilityNodeInfo.ACTION_CLICK)) tap(item)
+                return waitFor(MegogoScreen.SEARCH)
+            }
+            if (classify() !in BACK_TO_MAIN) return false
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            Thread.sleep(900)
+        }
+        return classify() == MegogoScreen.SEARCH
+    }
+
+    private fun waitFor(screen: MegogoScreen): Boolean {
+        repeat(12) {
+            if (classify() == screen) {
+                Thread.sleep(300)
+                return true
+            }
+            Thread.sleep(250)
+        }
+        return false
+    }
+
+    private fun towardsMenu(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        if (root.packageName?.toString() != MEGOGO) return false
+        if ((listOf(root) + descendants(root)).none { it.viewIdResourceName?.endsWith(":id/menu_items_container") == true }) return false
+        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        if (isMenuItem(focused)) return true
+        val next = focused.focusSearch(View.FOCUS_LEFT)
+        if (next != null && isMenuItem(next)) return true
+        val parent = focused.parent ?: return false
+        focused.collectionItemInfo?.let { return it.columnIndex == 0 }
+        val own = Rect().also { focused.getBoundsInScreen(it) }
+        return (0 until parent.childCount).mapNotNull { parent.getChild(it) }.none { sibling ->
+            val r = Rect().also { sibling.getBoundsInScreen(it) }
+            sibling.isVisibleToUser && !r.isEmpty && r.right <= own.left
+        }
+    }
+
+    private fun isMenuItem(node: AccessibilityNodeInfo): Boolean {
+        val id = node.viewIdResourceName ?: return false
+        return id.endsWith("ItemView") && MENU_ITEMS.any { id.endsWith(":id/$it") }
+    }
+
+    fun goHome(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val item = (listOf(root) + descendants(root)).firstOrNull { it.isVisibleToUser && it.viewIdResourceName?.endsWith(":id/$HOME_ITEM") == true } ?: return false
+        return item.performAction(AccessibilityNodeInfo.ACTION_CLICK) || tap(item)
     }
 
     fun goBack() {
@@ -186,10 +258,11 @@ class RemoteService : AccessibilityService() {
     private fun focusedBlocked(): Boolean {
         val root = rootInActiveWindow ?: return false
         val screen = screenText(root)
-        if (PROFILE_SCREEN.containsMatchIn(screen) || PAYMENT_SCREEN.containsMatchIn(screen)) return true
+        if (PROFILE_CHOOSER.containsMatchIn(screen) || PAYMENT_SCREEN.containsMatchIn(screen)) return true
         val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
         val subtree = listOf(focused) + descendants(focused)
         if (subtree.any { isBlocked(it) }) return true
+        if (screenText(focused).lines().any { ACCOUNT_ITEM.matches(it.trim()) }) return true
         if (PAY_BUTTON.containsMatchIn(screenText(focused))) return true
         val play = subtree.any { node -> PLAY_IDS.any { node.viewIdResourceName?.endsWith(":id/$it") == true } }
         return play && PRICE.containsMatchIn(screen)
@@ -240,21 +313,6 @@ class RemoteService : AccessibilityService() {
         return null
     }
 
-    private fun findSearch(root: AccessibilityNodeInfo): AccessibilityNodeInfo? =
-        (listOf(root) + descendants(root)).firstOrNull { node ->
-            node.isVisibleToUser && node.isFocusable && node.viewIdResourceName?.let { id -> SEARCH_IDS.any { id.endsWith(":id/$it") } } == true
-        }
-
-    private fun looksLikeInput(node: AccessibilityNodeInfo): Boolean {
-        val nodes = listOf(node) + descendants(node)
-        return nodes.any { it.isEditable || it.viewIdResourceName?.lowercase()?.contains("search") == true }
-    }
-
-    private fun isPrivateField(node: AccessibilityNodeInfo): Boolean {
-        val id = node.viewIdResourceName?.lowercase() ?: return false
-        return PRIVATE_FIELDS.any { it in id }
-    }
-
     private fun isBlocked(node: AccessibilityNodeInfo): Boolean {
         val id = node.viewIdResourceName ?: return false
         return BLOCKED.any { id.endsWith(":id/$it") }
@@ -283,15 +341,6 @@ class RemoteService : AccessibilityService() {
         return out
     }
 
-    private fun findEditable(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        if (node.isEditable && node.isVisibleToUser) return node
-        for (i in 0 until node.childCount) {
-            val found = node.getChild(i)?.let { findEditable(it) }
-            if (found != null) return found
-        }
-        return null
-    }
-
     private fun findFocusable(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         if (node.isFocusable && node.isVisibleToUser && node.childCount == 0) return node
         for (i in 0 until node.childCount) {
@@ -305,9 +354,18 @@ class RemoteService : AccessibilityService() {
         private val REOPEN = Any()
         private val PAYMENT = Any()
         private const val MEGOGO = "com.megogo.application"
-        private val SEARCH_IDS = listOf("searchBar", "searchInput")
         private val PLAY_IDS = listOf("btnWatch", "btnPlay", "watchButton", "playButton")
-        private val PROFILE_SCREEN = Regex("Хто дивиться|Кто смотрит|Додати профіль|Змінити профіль", RegexOption.IGNORE_CASE)
+        private val TIME_RANGE = Regex("\\d{1,2}:\\d{2}\\s*[–—-]\\s*\\d{1,2}:\\d{2}")
+        private val LIVE_BADGE = Regex("(?i)етер|эфир|live")
+        private val PROFILE_CHOOSER = Regex("Хто дивиться|Кто смотрит", RegexOption.IGNORE_CASE)
+        private val SIDE_MENU = Regex("Змінити профіль|Сменить профиль", RegexOption.IGNORE_CASE)
+        private val ACCOUNT_ITEM = Regex("Змінити профіль|Сменить профиль|Вийти|Выйти|Вийти з акаунта|Выйти из аккаунта|Акаунт|Аккаунт|Мій акаунт|Мой аккаунт|Тарифи|Тарифы", RegexOption.IGNORE_CASE)
+        private const val SEARCH_ITEM = "searchItemView"
+        private const val SEARCH_INPUT = "searchInput"
+        private const val SEARCH_TAB = "Пошук"
+        private const val HOME_ITEM = "catalogueItemView"
+        private val BACK_TO_MAIN = setOf(MegogoScreen.TV_PLAYER, MegogoScreen.VOD_PLAYER, MegogoScreen.DETAIL, MegogoScreen.OTHER)
+        private val MENU_ITEMS = listOf("searchItemView", "catalogueItemView", "profileItemView", "accountItemView", "tariffsItemView", "exitItemView", "settingsItemView", "mainItemView", "tvItemView", "favoritesItemView")
         private val PAYMENT_SCREEN = Regex("Спосіб оплати|Способ оплаты|Оплатити|Оплатить|Підтвердіть покупку|Підтвердити покупку|Номер картки|Введіть PIN|Введите PIN|PIN-код", RegexOption.IGNORE_CASE)
         private val PAY_BUTTON = Regex("Купити|Купить|Придбати|Підключити|Подключить|Оплат|Орендувати|Оренда|Підписк|Подписк|Оформити|Тариф|грн|₴", RegexOption.IGNORE_CASE)
         private val PRICE = Regex("\\d+\\s*(грн|₴)|Купити за|Оренда за", RegexOption.IGNORE_CASE)
@@ -315,7 +373,6 @@ class RemoteService : AccessibilityService() {
         private val TV_BLOCKED = listOf("catalogueItemView", "searchItemView")
         private val SIGN_IN = Regex("Для входу або реєстрації|Для входа или регистрации", RegexOption.IGNORE_CASE)
         private val PROMO = Regex("передплат|подписк|знижк|скидк", RegexOption.IGNORE_CASE)
-        private val PRIVATE_FIELDS = listOf("phone", "email", "password", "login", "code", "promo")
         private val BLOCKED = listOf("exitItemView", "accountItemView", "tariffsItemView", "profileItemView", "button_sign_in")
 
         @Volatile

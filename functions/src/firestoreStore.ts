@@ -1,5 +1,5 @@
 import { Timestamp, type Firestore } from "firebase-admin/firestore";
-import { appendRemote, canClaim, isProjectorAccess, isProjectorMode, isProjectorProblem, isPs4State, type CacheEntry, type Feedback, type GameTicket, type LedgerEntry, type LedgerOutcome, type LedgerStatus, type ProjectorAccess, type ProjectorCommand, type ProjectorMode, type ProjectorState, type ProjectorStatus, type Profile, type RateWindow, type RemoteInput, type Store } from "./store.js";
+import { appendRemote, canClaim, pultStep, type PultHolders, isProjectorAccess, isProjectorMode, isProjectorProblem, isPs4State, type CacheEntry, type Feedback, type GameTicket, type LedgerEntry, type LedgerOutcome, type LedgerStatus, type ProjectorAccess, type ProjectorCommand, type ProjectorMode, type ProjectorState, type ProjectorStatus, type Profile, type RateWindow, type RemoteInput, type Store } from "./store.js";
 
 // Collections (all closed to clients by firestore.rules; Admin SDK bypasses rules):
 //   profiles/{uid}          uid → Poster client_id
@@ -122,7 +122,7 @@ export class FirestoreStore implements Store {
       const s = await tx.get(ref);
       const prev = s.exists ? Number(s.get("command.seq")) : 0;
       const command: ProjectorCommand = { mode, seq: (Number.isSafeInteger(prev) && prev > 0 ? prev : 0) + 1, at: now };
-      tx.set(ref, { command: { ...command, at: Timestamp.fromDate(now) } }, { merge: true });
+      tx.set(ref, { command: { ...command, at: Timestamp.fromDate(now) }, pult: {} }, { mergeFields: ["command", "pult"] });
       return command;
     });
   }
@@ -131,14 +131,21 @@ export class FirestoreStore implements Store {
     await this.db.doc(PROJECTOR_DOC).set({ access, accessAt: Timestamp.fromDate(now) }, { merge: true });
   }
 
-  async pushRemote(input: RemoteInput, now: Date): Promise<number> {
+  async pushRemote(input: RemoteInput, client: string, now: Date): Promise<boolean> {
     const ref = this.db.doc(PROJECTOR_DOC);
     return this.db.runTransaction(async (tx) => {
       const s = await tx.get(ref);
+      const pult = pultStep(s.exists ? s.get("pult") : null, client, now.getTime(), true);
+      if (!pult.allowed) return false;
       const next = appendRemote(s.exists ? s.get("remote") : null, input);
-      tx.set(ref, { remote: { ...next, at: Timestamp.fromDate(now) } }, { merge: true });
-      return next.seq;
+      const data = { remote: { ...next, at: Timestamp.fromDate(now) }, ...(pult.next ? { pult: pult.next } : {}) };
+      tx.set(ref, data, { mergeFields: Object.keys(data) });
+      return true;
     });
+  }
+
+  async resetPult(): Promise<void> {
+    await this.db.doc(PROJECTOR_DOC).set({ pult: {} }, { mergeFields: ["pult"] });
   }
 }
 
@@ -156,7 +163,13 @@ function asRecord(v: unknown): Record<string, unknown> | null {
 
 export function readProjector(raw: unknown): ProjectorState {
   const d = asRecord(raw);
-  return { status: readStatus(d?.status), command: readCommand(d?.command), access: isProjectorAccess(d?.access) ? d.access : "all" };
+  return { status: readStatus(d?.status), command: readCommand(d?.command), access: isProjectorAccess(d?.access) ? d.access : "all", pult: readHolders(d?.pult) };
+}
+
+function readHolders(v: unknown): PultHolders {
+  const out: PultHolders = {};
+  for (const [id, at] of Object.entries(asRecord(v) ?? {})) if (typeof at === "number" && Number.isFinite(at)) out[id] = at;
+  return out;
 }
 
 function readStatus(v: unknown): ProjectorStatus | null {

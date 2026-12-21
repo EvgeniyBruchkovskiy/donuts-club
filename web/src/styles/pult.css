@@ -6,6 +6,8 @@
 .pu-state[data-state="ready"] .pu-dot{background:#2ec27e;box-shadow:0 0 0 4px rgba(46,194,126,.18)}
 .pu-state[data-state="error"]{color:#C62D5C;background:#FFE8EF}
 .pu-state[data-state="error"] .pu-dot{background:#FF4E93}
+.pu-state[data-state="busy"]{color:#8A5A00;background:#FFF4D6}
+.pu-state[data-state="busy"] .pu-dot{background:#F2A900}
 .pu-search{padding:18px 18px 16px}
 .pu-search-row{display:flex;gap:8px;margin-top:8px}
 .pu-input{flex:1;min-width:0;font-size:17px;padding:12px 14px}

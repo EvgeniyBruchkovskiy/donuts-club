@@ -123,6 +123,26 @@ object Screens {
         return root
     }
 
+    fun channelBlocked(context: Context, full: Boolean): View {
+        val u = Units(context)
+        val root = FrameLayout(context).apply { setBackgroundColor(Brand.BLACK) }
+        val column = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        if (full) column.addView(logo(context), LinearLayout.LayoutParams(u.px(26f), u.px(26f)))
+        column.addView(
+            label(context, "Цей канал не входить у ТБ кафе", u.size(if (full) 6f else 5f), Brand.PINK, 900).apply { gravity = Gravity.CENTER },
+            topMargin(if (full) u.px(4f) else 0)
+        )
+        column.addView(
+            label(context, if (full) "Увімкніть канал з позначкою «Бізнес» — вони в списку «Бізнес ТБ»" else "Оберіть канал з позначкою «Бізнес»", u.size(3.6f), Brand.CREAM, 600).apply { gravity = Gravity.CENTER },
+            topMargin(u.px(2f))
+        )
+        root.addView(column, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
+        return root
+    }
+
     fun psHint(context: Context): View {
         val u = Units(context)
         val root = FrameLayout(context).apply { setBackgroundColor(Brand.BLACK) }
