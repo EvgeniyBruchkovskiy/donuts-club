@@ -9,6 +9,7 @@ import android.os.SystemClock
 
 object Controller {
     const val IDLE_TIMEOUT_MS = 20 * 60 * 1000L
+    private const val VOLUME_PERCENT = 85
     private const val MEGOGO_PACKAGE = "com.megogo.application"
     private val HDMI_COMPONENT = ComponentName("com.softwinner.awlivetv", "com.softwinner.awlivetv.MainActivity")
 
@@ -91,6 +92,7 @@ object Controller {
         problem = null
         if (entering) kinoSince = SystemClock.elapsedRealtime()
         touch()
+        holdVolume()
         main.post {
             when (target) {
                 Mode.IDLE -> {
@@ -140,6 +142,18 @@ object Controller {
                     mute(true)
                 }
             }
+        }
+    }
+
+    fun holdVolume() {
+        if (!::app.isInitialized || mode == Mode.IDLE || muted == true) return
+        val audio = app.getSystemService(android.media.AudioManager::class.java) ?: return
+        val stream = android.media.AudioManager.STREAM_MUSIC
+        try {
+            if (audio.isStreamMute(stream)) return
+            val target = (audio.getStreamMaxVolume(stream) * VOLUME_PERCENT + 50) / 100
+            if (audio.getStreamVolume(stream) != target) audio.setStreamVolume(stream, target, 0)
+        } catch (_: Exception) {
         }
     }
 

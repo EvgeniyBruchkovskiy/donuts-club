@@ -113,7 +113,7 @@ export function pultStep(raw: unknown, client: string, nowMs: number, claim: boo
   return { allowed: true, users: held ? count : count + 1, next: { ...live, [client]: nowMs } };
 }
 
-export const REMOTE_KEYS = ["up", "down", "left", "right", "ok", "back", "playpause", "forward", "rewind", "volup", "voldown"] as const;
+export const REMOTE_KEYS = ["up", "down", "left", "right", "ok", "back", "playpause", "forward", "rewind"] as const;
 export type RemoteKey = (typeof REMOTE_KEYS)[number];
 export type RemoteInput = { key: RemoteKey } | { text: string };
 export type RemoteEvent = RemoteInput & { seq: number };

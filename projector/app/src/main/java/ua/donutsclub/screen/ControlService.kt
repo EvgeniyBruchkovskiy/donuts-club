@@ -77,6 +77,7 @@ class ControlService : Service() {
                 if (Controller.mode == Mode.KINO && audio.isMusicActive) Controller.touch()
                 if (Controller.mode == Mode.PS && Controller.hdmiSignal == true) Controller.touch()
                 Controller.checkIdleTimeout()
+                Controller.holdVolume()
             } catch (_: Exception) {
             }
             try {
