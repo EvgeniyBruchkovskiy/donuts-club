@@ -168,6 +168,7 @@ class RemoteService : AccessibilityService() {
         return when {
             PROFILE_CHOOSER.containsMatchIn(text) -> MegogoScreen.PROFILES
             SIDE_MENU.containsMatchIn(text) -> MegogoScreen.MENU
+            root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.let { isMenuItem(it) } == true -> MegogoScreen.MENU
             "phoneEditText" in ids || SIGN_IN.containsMatchIn(text) -> MegogoScreen.SIGN_IN
             "Підключити" in text && PROMO.containsMatchIn(text) -> MegogoScreen.PROMO
             "schedule_container" in ids -> MegogoScreen.TV_PLAYER
@@ -220,6 +221,7 @@ class RemoteService : AccessibilityService() {
                 if (!item.performAction(AccessibilityNodeInfo.ACTION_CLICK)) tap(item)
                 return waitFor(MegogoScreen.SEARCH)
             }
+            if (classify() == MegogoScreen.MENU) return walkMenuToSearch() && waitFor(MegogoScreen.SEARCH)
             if (classify() !in BACK_TO_MAIN) return false
             performGlobalAction(GLOBAL_ACTION_BACK)
             Thread.sleep(900)
@@ -253,6 +255,20 @@ class RemoteService : AccessibilityService() {
             val r = Rect().also { sibling.getBoundsInScreen(it) }
             sibling.isVisibleToUser && !r.isEmpty && r.right <= own.left
         }
+    }
+
+    private fun walkMenuToSearch(): Boolean {
+        val ime = RemoteIme.instance ?: return false
+        val target = MENU_ORDER.indexOf(SEARCH_ITEM)
+        repeat(MENU_ORDER.size) {
+            val id = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.viewIdResourceName?.substringAfter(":id/", "") ?: return false
+            val at = MENU_ORDER.indexOf(id)
+            if (at < 0) return false
+            if (at == target) return ime.key(KeyEvent.KEYCODE_DPAD_CENTER)
+            ime.key(if (at < target) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP)
+            Thread.sleep(400)
+        }
+        return false
     }
 
     private fun isMenuItem(node: AccessibilityNodeInfo): Boolean {
@@ -410,6 +426,7 @@ class RemoteService : AccessibilityService() {
         private const val SEARCH_TAB = "Пошук"
         private const val HOME_ITEM = "catalogueItemView"
         private val BACK_TO_MAIN = setOf(MegogoScreen.PREVIEW, MegogoScreen.TV_PLAYER, MegogoScreen.VOD_PLAYER, MegogoScreen.DETAIL, MegogoScreen.OTHER)
+        private val MENU_ORDER = listOf("profileItemView", "catalogueItemView", "searchItemView", "accountItemView", "exitItemView")
         private val MENU_ITEMS = listOf("searchItemView", "catalogueItemView", "profileItemView", "accountItemView", "tariffsItemView", "exitItemView", "settingsItemView", "mainItemView", "tvItemView", "favoritesItemView")
         private val PAYMENT_SCREEN = Regex("Спосіб оплати|Способ оплаты|Оплатити|Оплатить|Підтвердіть покупку|Підтвердити покупку|Номер картки|Введіть PIN|Введите PIN|PIN-код", RegexOption.IGNORE_CASE)
         private val PAY_BUTTON = Regex("Купити|Купить|Придбати|Підключити|Подключить|Оплат|Орендувати|Оренда|Підписк|Подписк|Оформити|Тариф|грн|₴", RegexOption.IGNORE_CASE)
