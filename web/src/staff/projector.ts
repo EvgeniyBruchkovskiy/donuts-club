@@ -1,7 +1,7 @@
 export type ProjectorMode = "idle" | "ps" | "kino";
 export type Ps4State = "awake" | "standby" | "offline" | "unknown";
 
-export type ProjectorAccess = "all" | "tv";
+export type ProjectorAccess = "all" | "tvall" | "tv";
 export type ProjectorProblem = "megogo_loading" | "megogo_closed" | "megogo_signed_out" | "megogo_profile";
 
 export interface ProjectorView {

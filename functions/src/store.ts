@@ -65,7 +65,7 @@ export type Ps4State = (typeof PS4_STATES)[number];
 
 export const PROJECTOR_PROBLEMS = ["megogo_loading", "megogo_closed", "megogo_signed_out", "megogo_profile"] as const;
 export type ProjectorProblem = (typeof PROJECTOR_PROBLEMS)[number];
-export const PROJECTOR_ACCESS = ["all", "tv"] as const;
+export const PROJECTOR_ACCESS = ["all", "tvall", "tv"] as const;
 export type ProjectorAccess = (typeof PROJECTOR_ACCESS)[number];
 
 export interface ProjectorStatus {

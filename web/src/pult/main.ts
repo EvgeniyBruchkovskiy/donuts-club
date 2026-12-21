@@ -8,7 +8,7 @@ import { remoteMessage } from "./message";
 type Input = { key: string } | { text: string } | Record<string, never>;
 type Req = ({ key: string } | { text: string } | object) & { client: string };
 
-type Ready = { ready: true; access?: "all" | "tv"; problem?: string | null; busy?: boolean };
+type Ready = { ready: true; access?: "all" | "tvall" | "tv"; problem?: string | null; busy?: boolean };
 
 const call = httpsCallable<Req, Ready>(functions, "remoteAction");
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -45,7 +45,7 @@ const TROUBLE = "На проекторі щось пішло не так — п�
 const BUSY = "Пультом зараз користуються двоє гостей. Він звільниться через 5 хвилин без натискань — або попросіть баристу.";
 
 function applyReady(data: Ready) {
-  const tvOnly = data.access === "tv";
+  const tvOnly = data.access === "tv" || data.access === "tvall";
   $("puSearch").hidden = tvOnly;
   if (data.problem) setState("error", TROUBLE);
   else if (data.busy) setState("busy", BUSY);

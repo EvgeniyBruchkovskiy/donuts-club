@@ -87,7 +87,7 @@ object KinoGuard {
     }
 
     private fun guardChannel(service: RemoteService, screen: MegogoScreen) {
-        if (!Controller.tvOnly) {
+        if (!Controller.tvOnly || Controller.anyChannel) {
             Controller.blockChannel(null)
             return
         }

@@ -83,7 +83,9 @@ class CloudSync(context: Context) {
         res.check()
         val fields = JSONObject(res.body).optJSONObject("fields") ?: return false
         val serverNow = res.date ?: Instant.now()
-        Controller.tvOnly = fields.optJSONObject("access")?.optString("stringValue") == "tv"
+        val access = fields.optJSONObject("access")?.optString("stringValue")
+        Controller.tvOnly = access == "tv" || access == "tvall"
+        Controller.anyChannel = access == "tvall"
         val applied = applyCommand(fields, serverNow)
         applyRemote(fields, serverNow)
         applyShot(fields, serverNow, cfg, token)

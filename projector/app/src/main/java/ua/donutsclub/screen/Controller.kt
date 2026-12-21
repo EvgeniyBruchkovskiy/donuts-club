@@ -31,6 +31,16 @@ object Controller {
     var tvOnly: Boolean = false
 
     @Volatile
+    var anyChannel: Boolean = false
+
+    val accessKey: String
+        get() = when {
+            !tvOnly -> "all"
+            anyChannel -> "tvall"
+            else -> "tv"
+        }
+
+    @Volatile
     var problem: String? = null
 
     @Volatile

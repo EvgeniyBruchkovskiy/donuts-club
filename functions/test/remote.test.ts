@@ -77,6 +77,8 @@ describe("remoteAction with TV only", () => {
     expect(await remoteAction({ key: "down" }, IP, deps)).toEqual({ ready: true, access: "tv", problem: "megogo_loading", busy: false });
     await expect(remoteAction({ text: "Шрек" }, IP, deps)).rejects.toMatchObject({ code: "failed-precondition" });
     expect(store.remote?.events).toEqual([{ key: "down", seq: 1 }]);
+    store.projector.access = "tvall";
+    await expect(remoteAction({ text: "Шрек" }, IP, deps)).rejects.toMatchObject({ code: "failed-precondition" });
   });
 });
 

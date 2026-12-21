@@ -106,6 +106,8 @@ describe("projector access and problems", () => {
     const view = await staffAction({ pin: PIN, action: "projectorAccess", access: "tv" }, IP, PIN, deps);
     expect(view).toMatchObject({ access: "tv" });
     expect(store.projector.access).toBe("tv");
+    expect(await staffAction({ pin: PIN, action: "projectorAccess", access: "tvall" }, IP, PIN, deps)).toMatchObject({ access: "tvall" });
+    expect(readProjector({ access: "tvall" }).access).toBe("tvall");
     store.projector.pult = { a: NOW.getTime() - 1000, b: NOW.getTime() - 400_000 };
     expect(await staffAction({ pin: PIN, action: "projector" }, IP, PIN, deps)).toMatchObject({ pult: 1 });
     expect(await staffAction({ pin: PIN, action: "pultReset" }, IP, PIN, deps)).toMatchObject({ pult: 0 });

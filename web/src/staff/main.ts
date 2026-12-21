@@ -248,6 +248,7 @@ async function sendMode(mode: ProjectorMode, btn: HTMLButtonElement) {
 const accessButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-access]")];
 const ACCESS_HINT: Record<ProjectorAccess, string> = {
   all: "Гості бачать усе MEGOGO: фільми, серіали, телеканали. Покупки, вхід і зміна профілю заблоковані.",
+  tvall: "Усі телеканали MEGOGO, разом із записами передач. Фільми, серіали й пошук закриті.",
   tv: "Лише 124 канали «Бізнес ТБ» з передплати MEGOGO для кафе (з позначкою «Бізнес»), разом із записами їхніх передач. Інші канали, фільми, серіали й пошук закриті.",
 };
 
@@ -274,7 +275,7 @@ async function sendAccess(access: ProjectorAccess) {
 for (const b of accessButtons) {
   b.addEventListener("click", () => {
     const access = b.dataset.access;
-    if (access === "all" || access === "tv") void sendAccess(access);
+    if (access === "all" || access === "tvall" || access === "tv") void sendAccess(access);
   });
 }
 

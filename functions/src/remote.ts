@@ -38,7 +38,7 @@ export async function remoteAction(raw: unknown, ip: string, deps: FeedbackDeps)
   const { status, access, pult } = await deps.store.getProjector();
   if (!status || now.getTime() - status.at.getTime() >= ONLINE_MS) throw new UserError("unavailable", MSG.remoteOffline);
   if (status.mode !== "kino") throw new UserError("failed-precondition", MSG.remoteNotKino);
-  if (input && "text" in input && access === "tv") throw new UserError("failed-precondition", MSG.remoteTvOnly);
+  if (input && "text" in input && access !== "all") throw new UserError("failed-precondition", MSG.remoteTvOnly);
   const busy = !pultStep(pult, client, now.getTime(), false).allowed;
   if (input && (busy || !(await deps.store.pushRemote(input, client, now)))) throw new UserError("failed-precondition", MSG.remoteBusy);
   return { ready: true, access, problem: status.problem ?? null, busy };
