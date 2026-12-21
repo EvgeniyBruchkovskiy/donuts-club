@@ -17,6 +17,12 @@ enum class Ps4State(val key: String) {
     UNKNOWN("unknown")
 }
 
+enum class Cover {
+    FULL,
+    TOP,
+    SOUND
+}
+
 enum class MegogoScreen {
     NONE,
     LOADING,
@@ -25,6 +31,7 @@ enum class MegogoScreen {
     PROFILES,
     MAIN_TV,
     MAIN_OTHER,
+    PREVIEW,
     MENU,
     TV_PLAYER,
     VOD_PLAYER,

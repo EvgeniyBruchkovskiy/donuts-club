@@ -45,14 +45,27 @@ object Controller {
     private var overlay: PsOverlay? = null
     private var kinoOverlay: KinoOverlay? = null
     private var blockOverlay: KinoOverlay? = null
-    private var muted = false
+    private var muted: Boolean? = null
 
     @Volatile
-    var channelBlock: Boolean? = null
+    var channelBlock: Cover? = null
         private set
 
+    @Volatile
+    private var ownerUntil = 0L
+
+    val ownerActive: Boolean
+        get() = SystemClock.elapsedRealtime() < ownerUntil
+
+    fun ownerTouch(holdMs: Long) {
+        ownerUntil = SystemClock.elapsedRealtime() + holdMs
+    }
+
     fun init(context: Context) {
-        if (!::app.isInitialized) app = context.applicationContext
+        if (!::app.isInitialized) {
+            app = context.applicationContext
+            main.post { if (muted == null) mute(false) }
+        }
         Channels.init(app)
     }
 
@@ -98,17 +111,24 @@ object Controller {
         }
     }
 
-    fun blockChannel(full: Boolean?) {
-        if (!::app.isInitialized || channelBlock == full) return
-        channelBlock = full
+    fun blockChannel(cover: Cover?) {
+        if (!::app.isInitialized || channelBlock == cover) return
+        channelBlock = cover
         main.post {
-            if (full == null || mode != Mode.KINO) {
-                blockOverlay?.hide()
-                mute(false)
-            } else {
-                val current = blockOverlay ?: KinoOverlay(app).also { blockOverlay = it }
-                current.showBlocked(full)
-                mute(true)
+            when {
+                cover == null || mode != Mode.KINO -> {
+                    blockOverlay?.hide()
+                    mute(false)
+                }
+                cover == Cover.SOUND -> {
+                    blockOverlay?.hide()
+                    mute(true)
+                }
+                else -> {
+                    val current = blockOverlay ?: KinoOverlay(app).also { blockOverlay = it }
+                    current.showBlocked(cover == Cover.FULL)
+                    mute(true)
+                }
             }
         }
     }

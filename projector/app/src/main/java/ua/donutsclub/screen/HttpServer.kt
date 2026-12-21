@@ -78,6 +78,7 @@ class HttpServer(private val port: Int) {
                             respond(out, 200, JSON, statusJson())
                         }
                     }
+                    path == "/nodes" -> respond(out, 200, "text/plain; charset=utf-8", RemoteService.instance?.dumpNodes() ?: "remote off")
                     path == "/shot.jpg" -> {
                         val shot = ScreenCapture.take()
                         shot.onSuccess { respondBytes(out, 200, "image/jpeg", it.jpeg) }
@@ -100,7 +101,7 @@ class HttpServer(private val port: Int) {
     }
 
     private fun statusJson(): String =
-        "{\"mode\":\"${Controller.mode.key}\",\"ps4\":\"${Controller.ps4View.key}\",\"idleIn\":${Controller.secondsToIdle()},\"hdmi\":${Controller.hdmiSignal},\"access\":\"${if (Controller.tvOnly) "tv" else "all"}\",\"problem\":${Controller.problem?.let { JSONObject.quote(it) } ?: "null"},\"cloud\":${JSONObject.quote(CloudSync.state)}}"
+        "{\"mode\":\"${Controller.mode.key}\",\"ps4\":\"${Controller.ps4View.key}\",\"idleIn\":${Controller.secondsToIdle()},\"hdmi\":${Controller.hdmiSignal},\"access\":\"${if (Controller.tvOnly) "tv" else "all"}\",\"problem\":${Controller.problem?.let { JSONObject.quote(it) } ?: "null"},\"cloud\":${JSONObject.quote(CloudSync.state)},\"screen\":${KinoGuard.lastScreen?.let { JSONObject.quote(it.name) } ?: "null"},\"channel\":${KinoGuard.lastChannel?.let { JSONObject.quote(it) } ?: "null"},\"cover\":${Controller.channelBlock?.let { JSONObject.quote(it.name) } ?: "null"}}"
 
     private fun respond(out: OutputStream, code: Int, type: String, body: String) {
         respondBytes(out, code, type, body.toByteArray(Charsets.UTF_8))

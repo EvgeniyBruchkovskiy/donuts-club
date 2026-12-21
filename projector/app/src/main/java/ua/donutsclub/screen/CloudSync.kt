@@ -140,9 +140,10 @@ class CloudSync(context: Context) {
             if (eventSeq <= previous) continue
             val key = event.optJSONObject("key")?.optString("stringValue")
             val text = event.optJSONObject("text")?.optString("stringValue")
+            val owner = event.optJSONObject("owner")?.optBoolean("booleanValue") == true
             when {
-                key != null -> RemoteService.handleKey(key)
-                text != null -> RemoteService.handleText(text)
+                key != null -> RemoteService.handleKey(key, owner)
+                text != null -> RemoteService.handleText(text, owner)
             }
             Thread.sleep(REMOTE_GAP_MS)
         }
