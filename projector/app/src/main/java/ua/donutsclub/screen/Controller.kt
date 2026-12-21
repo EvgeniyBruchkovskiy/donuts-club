@@ -9,7 +9,7 @@ import android.os.SystemClock
 
 object Controller {
     const val IDLE_TIMEOUT_MS = 20 * 60 * 1000L
-    private const val VOLUME_PERCENT = 85
+    const val DEFAULT_VOLUME = 85
     private const val MEGOGO_PACKAGE = "com.megogo.application"
     private val HDMI_COMPONENT = ComponentName("com.softwinner.awlivetv", "com.softwinner.awlivetv.MainActivity")
 
@@ -33,6 +33,9 @@ object Controller {
 
     @Volatile
     var anyChannel: Boolean = false
+
+    @Volatile
+    var volumePercent: Int = DEFAULT_VOLUME
 
     val accessKey: String
         get() = when {
@@ -151,7 +154,7 @@ object Controller {
         val stream = android.media.AudioManager.STREAM_MUSIC
         try {
             if (audio.isStreamMute(stream)) return
-            val target = (audio.getStreamMaxVolume(stream) * VOLUME_PERCENT + 50) / 100
+            val target = (audio.getStreamMaxVolume(stream) * volumePercent + 50) / 100
             if (audio.getStreamVolume(stream) != target) audio.setStreamVolume(stream, target, 0)
         } catch (_: Exception) {
         }

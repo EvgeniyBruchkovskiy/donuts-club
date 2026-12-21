@@ -78,7 +78,7 @@ class CloudSync(context: Context) {
     }
 
     private fun pullCommand(cfg: Config, token: String): Boolean {
-        val res = request("GET", "${docUrl(cfg)}?mask.fieldPaths=command&mask.fieldPaths=remote&mask.fieldPaths=shot&mask.fieldPaths=access", null, cfg, token)
+        val res = request("GET", "${docUrl(cfg)}?mask.fieldPaths=command&mask.fieldPaths=remote&mask.fieldPaths=shot&mask.fieldPaths=access&mask.fieldPaths=volume", null, cfg, token)
         if (res.code == 404) return false
         res.check()
         val fields = JSONObject(res.body).optJSONObject("fields") ?: return false
@@ -86,6 +86,7 @@ class CloudSync(context: Context) {
         val access = fields.optJSONObject("access")?.optString("stringValue")
         Controller.tvOnly = access == "tv" || access == "tvall"
         Controller.anyChannel = access == "tvall"
+        Controller.volumePercent = fields.optJSONObject("volume")?.optString("integerValue")?.toIntOrNull()?.takeIf { it in 0..100 } ?: Controller.DEFAULT_VOLUME
         val applied = applyCommand(fields, serverNow)
         applyRemote(fields, serverNow)
         applyShot(fields, serverNow, cfg, token)
