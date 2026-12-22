@@ -70,7 +70,7 @@ object Screens {
             orientation = LinearLayout.VERTICAL
             setPadding(u.px(7f), 0, 0, 0)
         }
-        offer.addView(label(context, "PlayStation 4 і ТБ\nбезкоштовно", u.size(10f), Brand.PINK, 900).apply { setLineSpacing(0f, 0.86f) }, topMargin(0))
+        offer.addView(label(context, "PlayStation 4,\nкіно й телеканали\nбезкоштовно", u.size(9f), Brand.PINK, 900).apply { setLineSpacing(0f, 0.86f) }, topMargin(0))
         offer.addView(label(context, "Скажіть баристі, що увімкнути", u.size(5.4f), Brand.CREAM, 700), topMargin(u.px(3.5f)))
         offer.addView(label(context, "Сподобається — скоро купимо PS5 😉", u.size(3.4f), Brand.MUTED, 600), topMargin(u.px(2.6f)))
         main.addView(offer, LinearLayout.LayoutParams(0, WRAP, 1f))
@@ -78,7 +78,7 @@ object Screens {
 
         val cards = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val qr = QrView(context, PultQr.ROWS)
-        cards.addView(card(context, u, qr, "Пульт для ТБ", "Скануйте й перемикайте\nз телефону"), LinearLayout.LayoutParams(0, MATCH, 1f))
+        cards.addView(card(context, u, qr, "Пульт у телефоні", "Скануйте й перемикайте\nтелеканали"), LinearLayout.LayoutParams(0, MATCH, 1f))
         val popcorn = label(context, "🍿", u.size(14f), Brand.CREAM, 600).apply { gravity = Gravity.CENTER }
         cards.addView(
             card(context, u, popcorn, "Попкорн", "Можна купити\nв баристи"),
