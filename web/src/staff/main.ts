@@ -5,7 +5,7 @@ import { httpsCallable } from "firebase/functions";
 import { errorMessage, serverText } from "../account/errors";
 import { prettyPhone, purchaseDate } from "../account/format";
 import { functions } from "../lib/firebaseApp";
-import { IDLE_PAUSE_MS, idleText, isProjectorView, MODE_LABEL, offlineText, PENDING_POLL_MS, POLL_MS, problemText, PS4_LABEL, pultText, switchState, type Pending, type ProjectorAccess, type ProjectorMode, type ProjectorView } from "./projector";
+import { IDLE_PAUSE_MS, idleText, isProjectorView, MODE_LABEL, offlineText, PENDING_POLL_MS, POLL_MS, problemText, PS4_LABEL, pultText, runningSwitch, SLOW_SWITCH_MS, switchState, type Pending, type ProjectorAccess, type ProjectorMode, type ProjectorView } from "./projector";
 
 interface FeedbackView { id: string; createdAt: string; clean: number; staff: number; comment: string; wish?: string; name?: string; phone?: string; hidden?: boolean }
 interface FeedbackList { items: FeedbackView[]; stats: { count: number; clean: number | null; staff: number | null } }
@@ -63,6 +63,7 @@ function logout(reason?: unknown) {
   pin = "";
   reviewsLoaded = false;
   pending = null;
+  syncLock();
   store.set("");
   $<HTMLInputElement>("pinInput").value = "";
   setError("pinError", reason ?? null);
@@ -126,6 +127,8 @@ document.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach((b) => {
 });
 
 const modeButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-mode]")];
+const accessButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-access]")];
+const pultReset = $<HTMLButtonElement>("pjPultReset");
 let pollTimer: number | undefined;
 let polling = false;
 let paused = false;
@@ -209,43 +212,70 @@ function renderProjector(view: ProjectorView) {
   renderPending();
 }
 
+let sending: HTMLButtonElement | null = null;
+let unlockTimer: number | undefined;
+
+function syncLock() {
+  const switching = pending && lastView && switchState(lastView, pending, Date.now()) === "waiting" ? pending.mode : null;
+  const target = sending ?? modeButtons.find((b) => b.dataset.mode === switching) ?? null;
+  for (const b of [...modeButtons, ...accessButtons, pultReset]) {
+    b.disabled = target !== null;
+    b.classList.toggle("is-busy", b === target);
+  }
+}
+
 function renderPending() {
+  if (!pending && lastView) pending = runningSwitch(lastView, Date.now());
   const note = $("pjNote");
   const state = pending && lastView ? switchState(lastView, pending, Date.now()) : "done";
   if (state === "done") pending = null;
   note.hidden = state === "done";
   note.classList.toggle("is-slow", state === "slow");
-  if (state === "waiting") note.textContent = "Перемикаю…";
+  window.clearTimeout(unlockTimer);
+  if (state === "waiting" && pending) {
+    note.textContent = `Перемикаю на «${MODE_LABEL[pending.mode]}»… Зачекайте, ще раз натискати не треба.`;
+    unlockTimer = window.setTimeout(renderPending, Math.max(0, pending.sentAt + SLOW_SWITCH_MS - Date.now()) + 50);
+  }
   if (state === "slow" && pending) {
     note.textContent = lastView?.online
       ? `Проектор ще не перемкнувся на «${MODE_LABEL[pending.mode]}». Зачекайте трохи або натисніть ще раз.`
       : `Проектор офлайн. Він перемкнеться на «${MODE_LABEL[pending.mode]}», якщо з’явиться на зв’язку протягом 10 хвилин. Перевірте, чи він увімкнений і підключений до Wi-Fi.`;
   }
+  syncLock();
 }
 
-async function sendMode(mode: ProjectorMode, btn: HTMLButtonElement) {
+async function sendLocked(btn: HTMLButtonElement, action: () => Promise<void>) {
+  if (sending || btn.disabled) return;
   noteActivity();
-  setPaused(false);
-  modeButtons.forEach((b) => (b.disabled = true));
-  btn.classList.add("is-busy");
+  sending = btn;
+  syncLock();
   setError("pjError", null);
   try {
-    const { data } = await call({ pin, action: "projectorSet", mode });
-    if (isProjectorView(data) && data.command) {
-      pending = { mode, seq: data.command.seq, sentAt: Date.now() };
-      renderProjector(data);
-    }
+    await action();
   } catch (err) {
     if (isBadPin(err)) return logout("PIN змінився. Увійдіть знову.");
     setError("pjError", err);
   } finally {
-    modeButtons.forEach((b) => (b.disabled = false));
-    btn.classList.remove("is-busy");
-    if (canPoll()) schedule(PENDING_POLL_MS);
+    sending = null;
+    syncLock();
   }
 }
 
-const accessButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-access]")];
+function sendMode(mode: ProjectorMode, btn: HTMLButtonElement) {
+  setPaused(false);
+  return sendLocked(btn, async () => {
+    try {
+      const { data } = await call({ pin, action: "projectorSet", mode });
+      if (isProjectorView(data) && data.command) {
+        pending = { mode, seq: data.command.seq, sentAt: Date.now() };
+        renderProjector(data);
+      }
+    } finally {
+      if (canPoll()) schedule(PENDING_POLL_MS);
+    }
+  });
+}
+
 const ACCESS_HINT: Record<ProjectorAccess, string> = {
   all: "Гості бачать усе MEGOGO: фільми, серіали, телеканали. Покупки, вхід і зміна профілю заблоковані.",
   tvall: "Усі телеканали MEGOGO, разом із записами передач. Фільми, серіали й пошук закриті.",
@@ -257,25 +287,17 @@ function renderAccess(access: ProjectorAccess) {
   $("pjAccessHint").textContent = ACCESS_HINT[access];
 }
 
-async function sendAccess(access: ProjectorAccess) {
-  noteActivity();
-  accessButtons.forEach((b) => (b.disabled = true));
-  setError("pjError", null);
-  try {
+function sendAccess(access: ProjectorAccess, btn: HTMLButtonElement) {
+  return sendLocked(btn, async () => {
     const { data } = await call({ pin, action: "projectorAccess", access });
     if (isProjectorView(data)) renderProjector(data);
-  } catch (err) {
-    if (isBadPin(err)) return logout("PIN змінився. Увійдіть знову.");
-    setError("pjError", err);
-  } finally {
-    accessButtons.forEach((b) => (b.disabled = false));
-  }
+  });
 }
 
 for (const b of accessButtons) {
   b.addEventListener("click", () => {
     const access = b.dataset.access;
-    if (access === "all" || access === "tvall" || access === "tv") void sendAccess(access);
+    if (access === "all" || access === "tvall" || access === "tv") void sendAccess(access, b);
   });
 }
 
@@ -285,21 +307,10 @@ for (const b of modeButtons) {
     if (mode === "idle" || mode === "ps" || mode === "kino") void sendMode(mode, b);
   });
 }
-const pultReset = $<HTMLButtonElement>("pjPultReset");
-pultReset.addEventListener("click", async () => {
-  noteActivity();
-  pultReset.disabled = true;
-  setError("pjError", null);
-  try {
-    const { data } = await call({ pin, action: "pultReset" });
-    if (isProjectorView(data)) renderProjector(data);
-  } catch (err) {
-    if (isBadPin(err)) return logout("PIN змінився. Увійдіть знову.");
-    setError("pjError", err);
-  } finally {
-    pultReset.disabled = false;
-  }
-});
+pultReset.addEventListener("click", () => void sendLocked(pultReset, async () => {
+  const { data } = await call({ pin, action: "pultReset" });
+  if (isProjectorView(data)) renderProjector(data);
+}));
 $("pjResume").addEventListener("click", () => resumePolling());
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && tab === "projector" && pin) resumePolling();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agoText, idleText, isProjectorView, offlineText, problemText, switchState, type ProjectorView, pultText } from "../src/staff/projector";
+import { agoText, idleText, isProjectorView, offlineText, problemText, runningSwitch, switchState, type ProjectorView, pultText } from "../src/staff/projector";
 
 const view = (v: Partial<ProjectorView>): ProjectorView => ({ online: true, status: null, command: null, ...v });
 
@@ -48,6 +48,29 @@ describe("switchState", () => {
 
   it("stops waiting when someone else sends a newer command", () => {
     expect(switchState(view({ command: { mode: "kino", seq: 5, ageSec: 0 } }), pending, 1_030_000)).toBe("done");
+  });
+
+  it("keeps waiting when an answer from before the command arrives late", () => {
+    const old = view({ status: { mode: "idle", ps4: "awake", idleIn: -1, ageSec: 1 }, command: { mode: "idle", seq: 3, ageSec: 90 } });
+    expect(switchState(old, pending, 1_002_000)).toBe("waiting");
+  });
+
+  it("does not hold the buttons while the projector is offline", () => {
+    expect(switchState(view({ online: false, command: { mode: "ps", seq: 4, ageSec: 1 } }), pending, 1_001_000)).toBe("slow");
+  });
+});
+
+describe("runningSwitch", () => {
+  const status = { mode: "idle" as const, ps4: "awake" as const, idleIn: -1, ageSec: 8 };
+
+  it("picks up a switch started on another phone", () => {
+    expect(runningSwitch(view({ status, command: { mode: "kino", seq: 7, ageSec: 5 } }), 1_000_000)).toEqual({ mode: "kino", seq: 7, sentAt: 995_000 });
+  });
+
+  it("ignores finished and old switches", () => {
+    expect(runningSwitch(view({ status: { ...status, mode: "kino", ageSec: 1 }, command: { mode: "kino", seq: 7, ageSec: 5 } }), 1_000_000)).toBeNull();
+    expect(runningSwitch(view({ status, command: { mode: "kino", seq: 7, ageSec: 60 } }), 1_000_000)).toBeNull();
+    expect(runningSwitch(view({ status }), 1_000_000)).toBeNull();
   });
 });
 

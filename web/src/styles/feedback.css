@@ -67,7 +67,9 @@
 .pj-btn:active{transform:scale(.98)}
 .pj-btn.is-current{border-color:var(--pink);background:#FFF0F6}
 .pj-btn.is-current::after{content:"зараз";margin-left:auto;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--pink-d)}
-.pj-btn:disabled{opacity:.6;cursor:progress;transform:none}
+.pj-btn:disabled{opacity:.45;cursor:progress;transform:none}
+.pj-btn.is-busy,.pj-btn.is-busy:disabled{opacity:1;border-color:var(--pink);background:#FFF0F6}
+.pj-btn.is-busy::after{content:"";margin-left:auto;width:22px;height:22px;flex:none;border-radius:50%;border:3px solid var(--pink);border-right-color:transparent;animation:accspin .8s linear infinite}
 .pj-btn:focus-visible{outline:3px solid rgba(255,111,166,.45);outline-offset:2px}
 @media(hover:hover){.pj-btn:not(:disabled):hover{border-color:var(--pink)}}
 .pj-note{font-size:14px;font-weight:700;line-height:1.4;color:var(--ink-soft);text-align:center}
@@ -76,6 +78,9 @@
 .pj-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:5px;border-radius:999px;background:#FFF1F6}
 .pj-seg-btn{font:inherit;font-size:15px;font-weight:700;color:var(--ink-soft);background:none;border:none;border-radius:999px;padding:10px 8px;cursor:pointer}
 .pj-seg-btn[aria-checked="true"]{background:#fff;color:#A8174B;box-shadow:0 4px 12px rgba(255,78,147,.18)}
-.pj-seg-btn:disabled{opacity:.6;cursor:progress}
+.pj-seg-btn:disabled{opacity:.45;cursor:progress}
+.pj-seg-btn.is-busy:disabled{opacity:1;background:#fff;color:#A8174B}
+.pj-seg-btn.is-busy::after{content:"";display:inline-block;vertical-align:-2px;margin-left:6px;width:12px;height:12px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:accspin .8s linear infinite}
+@media (prefers-reduced-motion:reduce){.pj-btn.is-busy::after,.pj-seg-btn.is-busy::after{animation-duration:2.4s}}
 .pj-seg-btn:focus-visible{outline:3px solid rgba(255,111,166,.45);outline-offset:2px}
 

@@ -79,7 +79,17 @@ export function offlineText(view: ProjectorView): string {
 
 export function switchState(view: ProjectorView, pending: Pending, nowMs: number): "done" | "waiting" | "slow" {
   const { status, command } = view;
-  if (!command || command.seq !== pending.seq) return "done";
-  if (status && status.mode === command.mode && status.ageSec <= command.ageSec) return "done";
+  if (!command || command.seq > pending.seq) return "done";
+  if (command.seq === pending.seq) {
+    if (status && status.mode === command.mode && status.ageSec <= command.ageSec) return "done";
+    if (!view.online) return "slow";
+  }
   return nowMs - pending.sentAt >= SLOW_SWITCH_MS ? "slow" : "waiting";
+}
+
+export function runningSwitch(view: ProjectorView, nowMs: number): (Pending & { mode: ProjectorMode }) | null {
+  const { command } = view;
+  if (!command) return null;
+  const pending = { mode: command.mode, seq: command.seq, sentAt: nowMs - command.ageSec * 1000 };
+  return switchState(view, pending, nowMs) === "waiting" ? pending : null;
 }
