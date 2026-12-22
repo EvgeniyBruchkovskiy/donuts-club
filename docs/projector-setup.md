@@ -35,6 +35,9 @@ $ADB shell ime enable ua.donutsclub.screen/.RemoteIme
 $ADB shell ime set ua.donutsclub.screen/.RemoteIme
 $ADB shell settings put secure enabled_accessibility_services ua.donutsclub.screen/ua.donutsclub.screen.RemoteService
 $ADB shell settings put secure accessibility_enabled 1
+$ADB shell settings put system screen_off_timeout 2147483647
+$ADB shell settings put secure screensaver_enabled 0
+$ADB shell settings put secure screensaver_activate_on_sleep 0
 $ADB shell am start -n ua.donutsclub.screen/.IdleActivity
 ```
 

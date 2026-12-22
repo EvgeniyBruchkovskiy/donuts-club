@@ -13,6 +13,7 @@ import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import java.net.InetAddress
 import kotlin.concurrent.thread
 
@@ -24,6 +25,7 @@ class ControlService : Service() {
     @Volatile
     private var running = false
     private var wifiLock: WifiManager.WifiLock? = null
+    private var screenLock: PowerManager.WakeLock? = null
     private val signalReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val extras = intent.extras ?: return
@@ -38,6 +40,7 @@ class ControlService : Service() {
         Controller.init(this)
         startForeground(NOTIFICATION_ID, buildNotification())
         acquireWifiLock()
+        acquireScreenLock()
         registerReceiver(signalReceiver, IntentFilter(ACTION_SIGNAL_CHANGE))
         server.start()
         cloud = CloudSync(this)
@@ -64,10 +67,20 @@ class ControlService : Service() {
         }
         Controller.shutdown()
         wifiLock?.let { if (it.isHeld) it.release() }
+        screenLock?.let { if (it.isHeld) it.release() }
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    @Suppress("DEPRECATION")
+    private fun acquireScreenLock() {
+        val power = getSystemService(PowerManager::class.java) ?: return
+        screenLock = power.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK, "donuts:screen").apply {
+            setReferenceCounted(false)
+            acquire()
+        }
+    }
 
     private fun monitor() {
         val audio = getSystemService(AudioManager::class.java)
