@@ -61,7 +61,13 @@ object Screens {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(u.px(8f), u.px(6f), u.px(8f), u.px(6f))
         }
-        row.addView(logo(context), LinearLayout.LayoutParams(0, MATCH, 0.42f))
+        val side = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
+        side.addView(logo(context), LinearLayout.LayoutParams(WRAP, u.px(66f)))
+        side.addView(popcornBlock(context, u))
+        row.addView(side, LinearLayout.LayoutParams(0, MATCH, 0.42f))
 
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -176,6 +182,19 @@ object Screens {
 
         root.addView(row, FrameLayout.LayoutParams(MATCH, MATCH))
         return root
+    }
+
+    private fun popcornBlock(context: Context, u: Units): View {
+        val block = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        block.addView(label(context, "Попкорн до фільму 🍿", u.size(4.2f), Brand.PINK, 900), topMargin(0))
+        block.addView(
+            label(context, "Можна купити в баристи", u.size(3f), Brand.CREAM, 600),
+            topMargin(u.px(1.2f))
+        )
+        return block
     }
 
     private fun pultBlock(context: Context, u: Units): View {
