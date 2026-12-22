@@ -22,6 +22,7 @@ object Brand {
     const val MUTED = 0xFFB9A89A.toInt()
     const val INK = 0xFF1A0F0A.toInt()
     const val BLACK = 0xFF000000.toInt()
+    const val CARD = 0xFF2A1A20.toInt()
 }
 
 object Fonts {
@@ -54,52 +55,35 @@ object Screens {
 
     fun idle(context: Context): View {
         val u = Units(context)
-        val root = FrameLayout(context).apply { setBackgroundColor(Brand.BLACK) }
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Brand.BLACK)
+            setPadding(u.px(8f), u.px(6f), u.px(8f), u.px(7f))
+        }
 
-        val row = LinearLayout(context).apply {
+        val main = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(u.px(8f), u.px(6f), u.px(8f), u.px(6f))
         }
-        val side = LinearLayout(context).apply {
+        main.addView(logo(context), LinearLayout.LayoutParams(u.px(54f), u.px(54f)))
+        val offer = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
+            setPadding(u.px(7f), 0, 0, 0)
         }
-        side.addView(logo(context), LinearLayout.LayoutParams(WRAP, u.px(66f)))
-        side.addView(popcornBlock(context, u))
-        row.addView(side, LinearLayout.LayoutParams(0, MATCH, 0.42f))
+        offer.addView(label(context, "PlayStation 4 і ТБ\nбезкоштовно", u.size(10f), Brand.PINK, 900).apply { setLineSpacing(0f, 0.86f) }, topMargin(0))
+        offer.addView(label(context, "Скажіть баристі, що увімкнути", u.size(5.4f), Brand.CREAM, 700), topMargin(u.px(3.5f)))
+        main.addView(offer, LinearLayout.LayoutParams(0, WRAP, 1f))
+        root.addView(main, LinearLayout.LayoutParams(MATCH, 0, 1f))
 
-        val column = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(u.px(6f), 0, 0, 0)
-        }
-        column.addView(label(context, "Хочете пограти\nабо подивитися ТБ?", u.size(6.6f), Brand.PINK, 900))
-        column.addView(
-            label(context, "Підійдіть до баристи —\nвона допоможе обрати та все увімкне", u.size(3.6f), Brand.CREAM, 600),
-            topMargin(u.px(3f))
+        val cards = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        val qr = QrView(context, PultQr.ROWS)
+        cards.addView(card(context, u, qr, "Пульт для ТБ", "Скануйте й перемикайте\nз телефону"), LinearLayout.LayoutParams(0, MATCH, 1f))
+        val popcorn = label(context, "🍿", u.size(14f), Brand.CREAM, 600).apply { gravity = Gravity.CENTER }
+        cards.addView(
+            card(context, u, popcorn, "Попкорн", "Можна купити\nв баристи"),
+            LinearLayout.LayoutParams(0, MATCH, 1f).apply { marginStart = u.px(4f) }
         )
-
-        val pills = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        pills.addView(pill(context, u, "🎮  PlayStation 4"))
-        pills.addView(
-            pill(context, u, "📺  Телебачення"),
-            LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = u.px(2.4f) }
-        )
-        column.addView(pills, topMargin(u.px(5f)))
-        column.addView(
-            label(context, "Сподобається — скоро купимо PS5 😉", u.size(2.6f), Brand.CREAM, 600),
-            topMargin(u.px(3f))
-        )
-        column.addView(
-            label(context, "Безкоштовно для гостей Donuts Club", u.size(2.4f), Brand.MUTED, 600),
-            topMargin(u.px(2f))
-        )
-        column.addView(pultBlock(context, u), topMargin(u.px(4f)))
-        row.addView(column, LinearLayout.LayoutParams(0, MATCH, 0.58f))
-
-        root.addView(row, FrameLayout.LayoutParams(MATCH, MATCH))
-        pulse(pills, PropertyValuesHolder.ofFloat(View.ALPHA, 1f, 0.72f), 1600L)
+        root.addView(cards, LinearLayout.LayoutParams(MATCH, u.px(28f)))
         return root
     }
 
@@ -184,36 +168,24 @@ object Screens {
         return root
     }
 
-    private fun popcornBlock(context: Context, u: Units): View {
-        val block = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-        }
-        block.addView(label(context, "Попкорн до фільму 🍿", u.size(4.2f), Brand.PINK, 900), topMargin(0))
-        block.addView(
-            label(context, "Можна купити в баристи", u.size(3f), Brand.CREAM, 600),
-            topMargin(u.px(1.2f))
-        )
-        return block
-    }
-
-    private fun pultBlock(context: Context, u: Units): View {
+    private fun card(context: Context, u: Units, icon: View, title: String, hint: String): View {
         val block = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(u.px(3f), u.px(3f), u.px(3f), u.px(3f))
+            background = GradientDrawable().apply {
+                cornerRadius = u.size(4f)
+                setColor(Brand.CARD)
+            }
         }
-        block.addView(QrView(context, PultQr.ROWS), LinearLayout.LayoutParams(u.px(24f), u.px(24f)))
+        block.addView(icon, LinearLayout.LayoutParams(u.px(22f), u.px(22f)))
         val text = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(u.px(3f), 0, 0, 0)
+            setPadding(u.px(3.5f), 0, 0, 0)
         }
-        text.addView(label(context, "Пульт для ТБ 📱", u.size(3.4f), Brand.PINK, 900))
-        text.addView(
-            label(context, "Скануйте код камерою телефона —\nперемикайте й шукайте самі", u.size(2.5f), Brand.CREAM, 600),
-            topMargin(u.px(1.4f))
-        )
-        text.addView(label(context, PultQr.LABEL, u.size(2.2f), Brand.MUTED, 700), topMargin(u.px(1.4f)))
-        block.addView(text, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        text.addView(label(context, title, u.size(4.6f), Brand.PINK, 900), topMargin(0))
+        text.addView(label(context, hint, u.size(3.2f), Brand.CREAM, 600), topMargin(u.px(1.2f)))
+        block.addView(text, LinearLayout.LayoutParams(0, WRAP, 1f))
         return block
     }
 
@@ -231,15 +203,6 @@ object Screens {
             typeface = Fonts.get(context, weight)
             includeFontPadding = false
             setLineSpacing(0f, 1.08f)
-        }
-
-    private fun pill(context: Context, u: Units, value: String): TextView =
-        label(context, value, u.size(3.5f), Brand.INK, 800).apply {
-            background = GradientDrawable().apply {
-                cornerRadius = u.size(6f)
-                setColor(Brand.PINK)
-            }
-            setPadding(u.px(4f), u.px(2.2f), u.px(4f), u.px(2.2f))
         }
 
     private fun topMargin(px: Int) = LinearLayout.LayoutParams(

@@ -2,7 +2,6 @@ package ua.donutsclub.screen
 
 object PultQr {
     const val URL = "https://donutsclub.kr.ua/pult"
-    const val LABEL = "donutsclub.kr.ua/pult"
 
     val ROWS = arrayOf(
         "111111100110001010101101101111111",
