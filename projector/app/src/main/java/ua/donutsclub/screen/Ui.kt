@@ -72,6 +72,7 @@ object Screens {
         }
         offer.addView(label(context, "PlayStation 4 і ТБ\nбезкоштовно", u.size(10f), Brand.PINK, 900).apply { setLineSpacing(0f, 0.86f) }, topMargin(0))
         offer.addView(label(context, "Скажіть баристі, що увімкнути", u.size(5.4f), Brand.CREAM, 700), topMargin(u.px(3.5f)))
+        offer.addView(label(context, "Сподобається — скоро купимо PS5 😉", u.size(3.4f), Brand.MUTED, 600), topMargin(u.px(2.6f)))
         main.addView(offer, LinearLayout.LayoutParams(0, WRAP, 1f))
         root.addView(main, LinearLayout.LayoutParams(MATCH, 0, 1f))
 
